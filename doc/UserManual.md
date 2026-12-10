@@ -47,9 +47,8 @@ In the joint inversion process, we apply the direct surface wave tomography meth
 
 Using empirical relationships between seismic velocity and rock density ([Brocher, 2005](https://pubs.geoscienceworld.org/ssa/bssa/article/95/6/2081/146858/Empirical-Relations-between-Elastic-Wavespeeds-and)), this package serves as a valuable tool for investigating the 3-D shear wave structure of the crust and upper mantle. For further technical details, please refer to [Du et al., 2021](https://academic.oup.com/gji/article/227/3/1961/6333361).
 
-This package is written in **C++** and **Fortran**.  
-The C++ components handle core logic tasks, including I/O, data structures, and interfaces.  
-The Fortran modules—adapted from the [DSurfTomo](https://github.com/HongjianFang/DSurfTomo/tree/stable/src) with significant modifications (e.g., parallelization, group velocity ray tracing, and analytical derivatives)—are used to compute surface wave travel times and the associated 1D/3D sensitivity kernels.
+This package is written in **C++**.  
+The surface-wave modules (dispersion, eigenfunctions/kernels and fast-marching ray tracing) are thread-safe C++ ports of the Fortran codes adapted from [DSurfTomo](https://github.com/HongjianFang/DSurfTomo/tree/stable/src) with significant modifications (e.g., parallelization, group velocity ray tracing, and analytical derivatives); they compute surface wave travel times and the associated 1D/3D sensitivity kernels. The original Fortran sources are kept in `legacy/` for reference and are not compiled.
 
 > **Note:**  
 > This package has only been tested by a limited number of users under similar computational environments. As such, there may still be bugs. I welcome bug reports and suggestions, and will make improvements accordingly. Over time, I plan to introduce additional features to enhance the package.
@@ -77,20 +76,28 @@ After downloading the code from GitHub, you can compile it using the following c
 cd JDSurfG
 mkdir build
 cd build
-cmake .. -DCXX=g++ -DFC=gfortran -DEIGEN_INC=/path/to/eigen
+cmake .. -DCXX=g++ -DEIGEN_INC=/path/to/eigen
 make -j4
 ```
 
-This will generate four executable files in the bin/ directory:
+This will generate four executable files in the `bin/` directory:
 ```bash 
-mkmat DSurfTomo JointSG syngrav
+mkmat DSurfTomo JointTomo syngrav
 ```
-If these files appear, the installation was successful. To check some functionalities of the package, you can build with testing enabled:
+If these files appear, the installation was successful. Running any of them without arguments prints its usage.
+
+To check the functionalities of the package, build with testing enabled and run the unit tests:
 ```bash
-cmake .. -DCXX=g++ -DFC=gfortran -DEIGEN_INC=/path/to/eigen \
+cmake .. -DCXX=g++ -DEIGEN_INC=/path/to/eigen \
          -DBUILD_TEST=TRUE
 make -j4
+OMP_NUM_THREADS=2 ctest --output-on-failure
 ```
+The unit tests (`test/unit/`) cover the following:
+- dispersion curves, group velocities and depth kernels;
+- surface-wave ray tracing;
+- the LSMR solver;
+- smoothing and topography interpolation.
 
 
 
@@ -116,7 +123,8 @@ Before proceeding to the file formats, please consider the following:
 the input model should at least cover  
 `[lat0-dlat,lat1+dlat]`,`[lon0-dlon,lon1+dlon]`,
 `[0,depth+dz]`
-3. Stations should be positioned sufficiently far from the model boundaries to avoid wavefronts traveling along edges, which may lead to warnings when running the program.
+3. All coordinates (model grid, stations, gravity points, topography) are **geographic** latitude/longitude in degrees. Each solver converts to geocentric latitude internally. The surface-wave ray tracing does this on a slightly enlarged, uniform geocentric grid. The Earth radius is `EARTH_RADIUS = 6371 km` (`include/constants.hpp`).
+4. Stations should be positioned sufficiently far from the model boundaries to avoid wavefronts traveling along edges, which may lead to warnings when running the program.
 
 ---
 
@@ -338,14 +346,13 @@ The topography in the study region should be saved in a file named `topography.d
 
 <a id="dsurf-run"></a>
 ### 4.5 Run This Module
-After you have prepared all the required files in a folder,
-then you could enter into this folder,and run this command
-in your shell:
+Once all required files are prepared in a directory, navigate to that directory and run:
 ```bash
-./DSurfTomo -h
+DSurfTomo paramfile datafile initmod [truemod]
+# e.g.
+DSurfTomo DSurfTomo.in surfdataSC.dat MOD MOD.true
 ```
-Then you could type in all required files according to the 
-order on the screen.
+The true model `truemod` is only needed for synthetic (e.g. checkerboard) tests. Running `DSurfTomo` without arguments prints this usage.
 
 <a id="dsurf-output"></a>
 
@@ -370,10 +377,10 @@ distance observation synthetic lat1 lon1 lat2 lon2 period wavetype
 
 This module requires 4–6 input files:
 
-- `JointSG.in`: Contains information about the input model, dispersion data, and inversion parameters.
+- `JSurfG.in`: Contains information about the input model, dispersion data, and inversion parameters.
 - `surfdataSC.dat`: Surface wave dispersion data.
 - `obsgrav.dat`: Gravity anomaly dataset.
-- `gravmat.dat`: Sensitivity kernel of gravity to density.
+- `gravmat.bin`: Sensitivity kernel of gravity to density, computed by `mkmat` ([Gravity Module](#gravity-module)).
 - `MOD`: Initial model.
 - `MOD.true`: Checkerboard model.
 - `MOD.ref`: Gravity reference model, used to compute 
@@ -387,7 +394,7 @@ gravity anomaly.
 
 ## 5.1 Parameter File
 
-The `JointSG.in` file is similar to `DSurfTomo.in` with only minor differences. Below is an example of its content:
+The `JSurfG.in` file is similar to `DSurfTomo.in` with only minor differences. Below is an example of its content:
 
 ```ini
 # synthetic test 
@@ -405,7 +412,7 @@ The weighted cost function for the joint inversion problem, as described in [Jul
         (d_{2,i}- d_{2,i}^o)^2
 ```
 where $d_{1,2}$ is the data vector for each dataset. $ N_{1,2} $
-is the size of each dataset and $\sigma_{1,2}$ (The `WEIGTH_SWD` and `WEIGHT_GRAV` in `JointSG.in`) is the corresponding
+is the size of each dataset and $\sigma_{1,2}$ (The `WEIGTH_SWD` and `WEIGHT_GRAV` in `JSurfG.in`) is the corresponding
 uncertainties. `p` (`RELATIVE_P`) is a parameter in the range [0,1] to control the contribution
 of each dataset manually.
 
@@ -446,7 +453,7 @@ A gravity anomaly reflects density perturbations relative to a normal ellipsoid.
 - Compute the density anomaly and apply the gravity matrix to obtain gravity anomalies.
 - Subtract the average value from the synthetic anomaly data.
 
-The reference model can be user-defined or set to the default, which is the average of the initial model at each depth. When processing real data, ensure the `REMOVE_AVG` parameter is set to `1` in the `JointSG.in` file.
+The reference model can be user-defined or set to the default, which is the average of the initial model at each depth. When processing real data, ensure the `REMOVE_AVG` parameter is set to `1` in the `JSurfG.in` file.
 
 <a id="joint-run"></a>
 
@@ -455,9 +462,16 @@ The reference model can be user-defined or set to the default, which is the aver
 Once all required files are prepared in a directory, navigate to that directory and execute the following command in your terminal:
 
 ```bash
-./JointSG -h
+JointTomo paramfile swdfile gravfile gravmat initmod [refmod] [truemod]
+# e.g. real data, default reference model
+JointTomo JSurfG.in surfdataSC.dat obsgrav.dat gravmat.bin MOD
+# e.g. checkerboard test, default reference model
+JointTomo JSurfG.in surfdataSC.dat obsgrav.dat gravmat.bin MOD None MOD.true
 ```
-Then, provide the required files in the order prompted on the screen.
+- `refmod`: the [gravity reference model](#joint-ref-model). If it is omitted or set to `None`, the average of the initial model at each depth is used.
+- `truemod`: the true model, only needed for synthetic tests. To give `truemod` without your own reference model, pass `None` as `refmod`.
+
+Running `JointTomo` without arguments prints this usage.
 
 <a id="joint-output"></a>
 ### 5.6 Output Files
@@ -494,9 +508,17 @@ These file formats are described in previous chapters.
 Once all required files are prepared in a directory, navigate to that directory and execute the following command in your terminal:
 
 ```bash
-./mkmat -h
+mkmat vs-model datafile
+# e.g.
+mkmat MOD obsgrav.dat
 ```
-Then, input the required files in the order prompted on the screen.
+
+To compute synthetic gravity anomalies of a model (for example the true model of a checkerboard test), use `syngrav`:
+```bash
+syngrav refmod targetmod obsgrav gravmat remove_mean(0 or 1) outfile
+# e.g.
+syngrav MOD.ref MOD.true obsgrav.dat gravmat.bin 1 out.txt
+```
 
 <a id="gravity-output"></a>
 
@@ -562,20 +584,23 @@ You can change 11 to another integer if needed.
 <a id="warnings"></a>
 
 ### 8.1 Warnings
-Both DSurfTomo and JointSG rely on two modules: (1) forward computation of dispersion curves from a 1-D model and (2) ray-tracing on a 2-D spherical surface. Errors may arise due to incompatible input model formats, poor initial models, or inappropriate station locations. The modules provide on-screen messages or output files to assist with debugging. The first warnings is like:
+Both DSurfTomo and JointTomo rely on two modules: (1) forward computation of dispersion curves from a 1-D model and (2) ray-tracing on a 2-D spherical surface. Errors may arise due to incompatible input model formats, poor initial models, or inappropriate station locations. The modules provide on-screen messages or output files to assist with debugging. The first error looks like this:
 ```bash
-Warning: "WARNING: improper initial value in disper-no zero found"
+cannot find dispersion T= 25.000000
+thk vp vs rho
+...
 ```
-This warning appears on the screen, and a fort.66 file is generated in the running directory. It indicates that the dispersion module cannot compute dispersion curves for a problematic 1-D model. Possible causes include:
+The program prints the period and the problematic 1-D model (layer thickness, Vp, Vs, density) on the screen and stops. This means the dispersion module could not compute a dispersion curve for that model. Possible causes include:
 
-- First iteration issues: The initial model format may not match the required format. Compare the model in fort.66 with your input model.
+- First iteration issues: The initial model format may not match the required format. Compare the printed model with your input model.
 - Inappropriate regularization: Unsuitable Tikhonov regularization parameters (e.g., damping or smoothing factors) may cause abrupt model changes.
 
-Another warning is like :
+Another error looks like this:
 ```bash
-Warning: "Source lies outside bounds of model (lat,long)="
+Source lies outside bounds of model (lat,long)= ...
+TERMINATING PROGRAM!!!
 ```
-This warning occurs when receivers are too close to the model’s boundary, causing ray paths to align with it. To resolve this, enlarge the model to ensure receivers are sufficiently within the bounds.
+(or `Receiver lies outside model`). This error occurs when receivers are too close to the model’s boundary, causing ray paths to align with it. To resolve this, enlarge the model to ensure receivers are sufficiently within the bounds.
 
 <a id="l-curve-analysis"></a>
 
