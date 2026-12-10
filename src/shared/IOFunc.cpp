@@ -163,47 +163,55 @@ void interpolate_topo(const std::string &topofile,
     fscanf(fp,"%d%d",&nx_topo,&ny_topo);
     fscanf(fp,"%f%f",&lat0,&lon0);
     fscanf(fp,"%f%f",&dlat,&dlon);
-    fmat2 topo(ny_topo,nx_topo);
+    // topo(ilat,ilon), latitude fastest in the file (same as the model)
+    fmat2 topo(nx_topo,ny_topo);
     for(int j=0;j<ny_topo;j++){
     for(int i=0;i<nx_topo;i++){
-        fscanf(fp,"%f",&topo(i,j));
+        if(fscanf(fp,"%f",&topo(i,j)) != 1) {
+            printf("cannot read %s: expected %d x %d values\n",
+                   topofile.c_str(),nx_topo,ny_topo);
+            exit(1);
+        }
     }}
     fclose(fp);
 
-    // loop over all grid points to interpolate
+    // loop over all grid points (i: latitude, j: longitude) to interpolate
     for(int j=0;j<ny;j++){
     for(int i=0;i<nx;i++){
-        // bilinear interpolation
-        float lati = lat[j];
-        float loni = lon[i];
+        float lati = lat[i];
+        float loni = lon[j];
 
-        // Handle edge cases: clamp indices to valid range
+        // enclosing topography cell, clamped to the valid range
+        // (i0: latitude index, j0: longitude index)
         int i0 = std::max(0, std::min((int)((lat0 - lati) / dlat), nx_topo - 2));
         int j0 = std::max(0, std::min((int)((loni - lon0) / dlon), ny_topo - 2));
         int i1 = i0 + 1;
         int j1 = j0 + 1;
-        float q11 = topo(i0,j0);
-        float q21 = topo(i1,j0);
-        float q12 = topo(i0,j1);
-        float q22 = topo(i1,j1);
+
+        // bilinear interpolation, x = lon, y = lat
         float x1 = lon0 + j0 * dlon;
         float x2 = lon0 + j1 * dlon;
         float y1 = lat0 - i0 * dlat;
         float y2 = lat0 - i1 * dlat;
-        float topo_ij = (q11 * (x2 - loni) * (y2 - lati) +
-                        q21 * (loni - x1) * (y2 - lati) +
-                        q12 * (x2 - loni) * (lati - y1) +
-                        q22 * (loni - x1) * (lati - y1)) / ((x2 - x1) * (y2 - y1));
-        
+        float t11 = topo(i0,j0);   // (x1,y1)
+        float t21 = topo(i0,j1);   // (x2,y1)
+        float t12 = topo(i1,j0);   // (x1,y2)
+        float t22 = topo(i1,j1);   // (x2,y2)
+        float topo_ij = (t11 * (x2 - loni) * (y2 - lati) +
+                         t21 * (loni - x1) * (y2 - lati) +
+                         t12 * (x2 - loni) * (lati - y1) +
+                         t22 * (loni - x1) * (lati - y1)) / ((x2 - x1) * (y2 - y1));
+
         depth(i,j,0) = -topo_ij;
 
-        // make sure the thickness is non-negative
+        // make sure the thickness of the first layer is positive
         float thk = depth(i,j,1) - depth(i,j,0);
-        if(thk < 0.0) {
-            printf("Warning: negative thickness at lat=%g, lon=%g, set to %g km\n",
-                   lati,loni,thk);
-            thk = 0.01;
-            printf("reset topography from %g to %g km\n",depth(i,j,0),depth(i,j,1)-thk);
+        if(thk <= 0.0f) {
+            float newtop = depth(i,j,1) - 0.01f;
+            printf("Warning: negative thickness %g km at lat=%g, lon=%g\n",
+                   thk,lati,loni);
+            printf("reset topography from %g to %g km\n",depth(i,j,0),newtop);
+            depth(i,j,0) = newtop;
         }
     }}
 }
