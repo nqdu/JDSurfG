@@ -58,7 +58,6 @@ read_model(const std::string &modfile,const std::string &modtrue,
             const std::string &modref)
 {
     int nx,ny,nz;
-    float goxd,gozd,dvxd,dvzd;
     fvec depth;
     read_velocity_model(modfile,vsinit,depth,lon,lat,true);
     nx = vsinit.dimension(0);
@@ -130,7 +129,8 @@ read_model(const std::string &modfile,const std::string &modtrue,
     }
 
     // set surftime
-    swsol.set_model(dep,goxd,gozd,dvxd,dvzd);
+    // geographic grid origin/spacing (was uninitialised before)
+    swsol.set_model(dep,lat[0],lon[0],lat[0]-lat[1],lon[1]-lon[0]);
 }
 
 void JSurfGTomo:: 
