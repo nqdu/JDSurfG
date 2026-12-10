@@ -31,12 +31,17 @@
  *        for the water layer);
  *      * the model is converted to double once, with structure-of-layer
  *        storage, and no common blocks / argument shuffling.
+ *  - The earth-flattening transformation (iflsph=1) uses EARTH_RADIUS =
+ *    6371 km (constants.hpp) instead of the Fortran's 6370 km, consistent
+ *    with the rest of the code; spherical-earth results therefore differ
+ *    from surfdisp96.f at the ~1e-6 level (flat-earth results unchanged).
  *  - Known quirks of the original that are kept on purpose for equivalence:
  *      * ift is initialised to 999, so periods with index >= 999 (1-based)
  *        are reported as "not found" (cg = 0, ierr = 1).
  *      * for iwave not in {1,2} nothing is computed (cg is untouched).
  */
 #include <cmath>
+#include "constants.hpp"
 #include <vector>
 
 // The root search is sensitive to the last bits of the period equation:
@@ -98,7 +103,7 @@ float gtsolh(float a, float b) {
 /* --------------------------------------------------------------------- */
 void sphere(int ifunc, int iflag, float *d, float *a, float *b, float *rho,
             float *rtp, float *dtp, float *btp, int mmax, float &dhalf) {
-    const double ar = 6370.0;
+    const double ar = EARTH_RADIUS;   // 6370 in the Fortran
     double dr = 0.0, r0 = ar;
     d[mmax - 1] = 1.0f;
     if (iflag == 0) {

@@ -1,4 +1,5 @@
 #include "SWD/swd.hpp"
+#include "constants.hpp"
 #include <iostream>
 #include <cmath>
 
@@ -17,7 +18,7 @@
 static double 
 _flat2sphere(double t,double c,const std::string &swdtp)
 {
-    const double ar = 6371.0; // earth radius
+    const double ar = EARTH_RADIUS; // earth radius
     double tm;
     double omega = 2.0 * M_PI / t; // angular frequency
 

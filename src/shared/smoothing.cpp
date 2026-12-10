@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "constants.hpp"
 #include "numerical.hpp"
 #include "shared/spherical.hpp"
 #include <Eigen/LU>
@@ -26,7 +27,7 @@ void smooth_sph(float* grad,int nx,int ny,int nz,
 {
     float grad1[nx*ny*nz];
     memcpy(grad1,grad,sizeof(float)*nx*ny*nz); 
-    const float R = 6371.;
+    const float R = (float)EARTH_RADIUS;
     const float deg2rad = M_PI / 180.;
 
     //omp_set_num_threads(3);
@@ -264,7 +265,7 @@ smooth_sph_pde(float* gradin,int nx,int ny,int nz,
                 float lat0,float lon0,float z0,
                 float sigma_h,float sigma_v)
 {
-    const float R = 6371.;
+    const float R = (float)EARTH_RADIUS;
     const float deg2rad = M_PI / 180.;
     Eigen::TensorMap<fmat3> grad(gradin,nx,ny,nz);
 

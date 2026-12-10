@@ -24,6 +24,7 @@
  */
 
 #include <Eigen/Core>
+#include "constants.hpp"
 #include <vector>
 
 namespace fmst {
@@ -156,7 +157,7 @@ private:
 
     // ---- parameters (same names as module globalp)
     int gdx_ = 8, gdz_ = 8, asgr_ = 1, sgdl_ = 8, sgs_ = 8;
-    float earth_ = 6371.0f;
+    float earth_ = (float)EARTH_RADIUS;
     int nvx_ = 0, nvz_ = 0;          // B-spline vertices
     int nnx_ = 0, nnz_ = 0;          // coarse propagation grid
     float gox_ = 0, goz_ = 0, dnx_ = 0, dnz_ = 0, dvx_ = 0, dvz_ = 0;

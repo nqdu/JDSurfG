@@ -1,4 +1,5 @@
 #include <cmath>
+#include "constants.hpp"
 
 /**
  * \brief compute great-circle distance in km between two points
@@ -9,7 +10,7 @@
 extern "C" float delsph(float colatrad1,float lonrad1,float colatrad2,
              float lonrad2)
 {
-    float R = 6371.0;
+    float R = (float)EARTH_RADIUS;
     float dlat,dlon,lat1,lat2,a,c;
     float del;
   

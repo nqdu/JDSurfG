@@ -41,6 +41,7 @@
  *        in freshly allocated memory); here it is 0.
  */
 #include "sregn96.hpp"
+#include "constants.hpp"
 
 #include <Eigen/Core>
 #include <cmath>
@@ -51,7 +52,7 @@ namespace {
 constexpr double PI_F    = (double)3.1415926535898f;   // pi in sregn96/sregnpu
 constexpr double EXP_RHO = (double)(-2.275f);          // density mapping
 constexpr double TINY5   = (double)1.0e-5f;            // varsv thresholds
-constexpr double AR      = 6371.0;                      // earth radius
+constexpr double AR      = EARTH_RADIUS;                // earth radius
 
 /* --------------------------------------------------------------------- */
 /*  minimal complex type with gfortran semantics                          */

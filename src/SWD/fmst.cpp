@@ -18,6 +18,7 @@
  *    Out-of-bounds accesses / undefined values of the Fortran are avoided.
  */
 #include "fmst.hpp"
+#include "constants.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -169,7 +170,7 @@ void FMST::init(int nx,int ny,float goxdf,float gozdf,float dvxdf,float dvzdf)
 {
     gdx_ = 8; gdz_ = 8;
     asgr_ = 1; sgdl_ = 8; sgs_ = 8;
-    earth_ = 6371.0f;
+    earth_ = (float)EARTH_RADIUS;
     nvx_ = nx - 2;
     nvz_ = ny - 2;
     float goxd = goxdf - dvxdf;

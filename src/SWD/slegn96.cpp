@@ -42,6 +42,7 @@
  *    velocity are independent of that normalisation.
  */
 #include "SWD/slegn96.hpp"
+#include "constants.hpp"
 
 #include <Eigen/Core>
 #include <cmath>
@@ -92,7 +93,7 @@ void build_model(const float *thk, const float *vs, const float *rhom, int n,
     }
     if (iflsph > 0) {
         double *vtp = &buf(0, VTP), *dtp = &buf(0, DTP), *rtp = &buf(0, RTP);
-        const double ar = 6371.0;
+        const double ar = EARTH_RADIUS;
         double dr = 0.0, r0 = ar;
         zd[n - 1] = 1.0;
         for (int i = 0; i < n; i++) {
@@ -396,7 +397,7 @@ slegn96_cpp(const float *thk, const float *vs, const float *rhom, int nlayer,
 
     double csph = c, usph = ugr;
     if (iflsph > 0) {   // splove
-        const double a = 6371.0;
+        const double a = EARTH_RADIUS;
         const double x = 3.0 * c / (2. * a * omega);
         const double tm = std::sqrt(1. + x * x);
         const double tm3 = tm * tm * tm;
@@ -467,7 +468,7 @@ slegnpu_cpp(float *thk, float *vs, float *rhom, int nlayer, const double *t,
     }
 
     if (iflsph > 0) {
-        const double ar = 6371.0;
+        const double ar = EARTH_RADIUS;
         omega = twopi / *t;
         const double x = 3.0 * (*cp) / (2. * ar * omega);
         const double tm = std::sqrt(1. + x * x);
