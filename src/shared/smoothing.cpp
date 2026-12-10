@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "numerical.hpp"
 #include "shared/spherical.hpp"
 #include <Eigen/LU>
@@ -94,20 +95,21 @@ fdcoefs(int acc,float* __restrict__ coefs,int deriv)
     }
 
     // allocate space 
-    Eigen::MatrixXf A(norder+1,norder+1);
-    Eigen::VectorXf b(norder + 1);
+    // (solved in double: the Vandermonde system is ill-conditioned)
+    Eigen::MatrixXd A(norder+1,norder+1);
+    Eigen::VectorXd b = Eigen::VectorXd::Zero(norder + 1); // was uninitialised
     for(int i=0;i<norder+1;i++){
     for(int j=0;j<norder+1;j++){
-        A(i,j) = (float) std::pow(j-n,i) / factorial(i);
+        A(i,j) = std::pow((double)(j-n),i) / factorial(i);
     }}
     b(d) = 1.0;
 
     // solve linear system
-    Eigen::VectorXf x = A.partialPivLu().solve(b);
+    Eigen::VectorXd x = A.partialPivLu().solve(b);
 
     if (d/2 * 2 != d) x(n) = 0.0;
 
-    memcpy(coefs,x.data(),sizeof(float)*(acc+1));
+    for(int i = 0; i < acc + 1; i ++) coefs[i] = (float)x(i);
 }
 
 /**
@@ -371,20 +373,24 @@ get_regular_z(int nx,int ny,int nz, const float *depth_ireg)
 {
     Eigen::TensorMap<const fmat3> depth(depth_ireg,nx+2,ny+2,nz+1);
 
-    // get regular dz
-    // find minimum dz and min/max depth 
-    float min_dep = Eigen::Tensor<float,0> (depth.minimum())(0);
-    float max_dep = depth(0,0,nz-2);
-    float dz = 1.0e50;
-    for(int k = 0; k < nz -2; k++) {
+    // regular grid covering the depth levels used by the gradient
+    // (levels 0..nz-1 of the interior columns i+1,j+1), with spacing
+    // equal to the smallest level spacing
+    float min_dep = 1.0e30f, max_dep = -1.0e30f;
+    float dz = 1.0e30f;
     for(int j = 0; j < ny; j++) {
     for(int i = 0; i < nx; i++) {
-        float dz1 = depth(i,j,k+1) - depth(i,j,k);
-        if(dz1 < dz) dz = dz1;
-    }}}
+        min_dep = std::min(min_dep,depth(i+1,j+1,0));
+        max_dep = std::max(max_dep,depth(i+1,j+1,nz-1));
+        for(int k = 0; k < nz - 1; k++) {
+            float dz1 = depth(i+1,j+1,k+1) - depth(i+1,j+1,k);
+            if(dz1 > 0.0f && dz1 < dz) dz = dz1;
+        }
+    }}
 
     // create regular data
     int nz1 = (max_dep - min_dep + dz) / (dz * 0.99);
+    nz1 = std::max(nz1,2);
     float dz1 = (max_dep - min_dep) / (nz1 - 1);
     fvec depth_reg(nz1);
     for(int k = 0; k < nz1; ++k) {
@@ -454,18 +460,16 @@ void smooth_pde_irregular(
             continue;
         }
 
-        // check the location in original coordinates
+        // regular depth of this level (was shadowed by the irregular depth)
         float z = depth_reg[0] + k * dz;
         for(int j = 0; j < ny; j ++) {
         for(int i = 0; i < nx; i ++) {
-            float z = depth(i+1,j+1,k);
+            // bracket z in this column, k1 in [0,nz-2]
             int k1 = 0;
-            for(; k1 < nz-1; k1 ++) {
-                if(depth(i+1,j+1,k1) <= z && z < depth(i+1,j+1,k1+1)) {
-                    break;
-                }
-            }
-            float coef = (z - depth(i+1,j+1,k1)) / (depth(i+1,j+1,k1+1) - depth(i+1,j+1,k1));
+            while(k1 < nz - 2 && depth(i+1,j+1,k1+1) <= z) k1 ++;
+            float z0 = depth(i+1,j+1,k1), z1 = depth(i+1,j+1,k1+1);
+            float coef = (z1 > z0) ? (z - z0) / (z1 - z0) : 0.0f;
+            coef = std::min(1.0f,std::max(0.0f,coef)); // constant outside column
             int idx = j * nx + i;
             gradr(idx,k) = grad(idx,k1) + coef * (grad(idx,k1+1) - grad(idx,k1));
         }}
@@ -492,8 +496,10 @@ void smooth_pde_irregular(
         for(int j = 0; j < ny; j ++) {
         for(int i = 0; i < nx; i ++) {
             float z = depth(i+1,j+1,k);
-            int k1  = (z - depth_reg[0]) / dz;
+            int k1  = (int)((z - depth_reg[0]) / dz);
+            k1 = std::min(nz1 - 2,std::max(0,k1));
             float coef = (z - (depth_reg[0] + k1 * dz)) / dz;
+            coef = std::min(1.0f,std::max(0.0f,coef));
             int idx = j * nx + i;
             grad(idx,k) = gradr(idx,k1) + coef * (gradr(idx,k1+1) - gradr(idx,k1));
         }}
