@@ -1,6 +1,9 @@
 #include "SWD/SurfaceWave.hpp"
 #include "SWD/swd.hpp"
 #include "SWD/fmst.hpp"
+#include "shared/spherical.hpp"
+#include <algorithm>
+#include <cmath>
 #include "shared/parallel.hpp"
 #include "SWD/empirical.hpp"
 #include "shared/csr_matrix.hpp"
@@ -543,7 +546,7 @@ void RayTracingFMM::
 travel_time(const fmat3 &vs,fvec &data) const
 {
     // get vs-dimension
-    int nx = vs.dimension(0),ny = vs.dimension(1);
+    int ny = vs.dimension(1);
     dmat2 vc,vout; // shape(nx*ny,kmax);
     data.resize(obst.size());
 
@@ -559,15 +562,20 @@ travel_time(const fmat3 &vs,fvec &data) const
         int idx = get_period_index(p.period_idx,p.mode,p.wavetype);
         float ttime[nr];
 
-        // run fmst
-        fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
-        fm.run(&vc(0,idx),p.srcx,p.srcz,p.rcx.data(),p.rcz.data(),nr,ttime);
-        fm.reset(&vout(0,idx));
+        // run fmst on the geocentric grid
+        float scx; std::vector<float> rcx;
+        std::vector<double> vcc,voc;
+        pair_to_geocentric(p,scx,rcx);
+        map_to_geocentric(&vc(0,idx),ny,vcc);
+        map_to_geocentric(&vout(0,idx),ny,voc);
+        fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+        fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime);
+        fm.reset(voc.data());
 
         for(int i=0;i<nr;i++){
             if(p.wavetype == "Rg" || p.wavetype == "Lg") {
-                float fdm[nx*ny];
-                ttime[i] = fm.raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm);
+                std::vector<float> fdmc((size_t)nlatc*ny);
+                ttime[i] = fm.raypath(scx,p.srcz,rcx[i],p.rcz[i],fdmc.data());
             }
             data[p.counter + i] = ttime[i];
         }
@@ -645,14 +653,21 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
             std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
-            fm.run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
-            fm.reset(&vout(0,idx));
+            float scx; std::vector<float> rcx;
+            std::vector<double> vcc,voc;
+            pair_to_geocentric(p,scx,rcx);
+            map_to_geocentric(&vc(0,idx),ny,vcc);
+            map_to_geocentric(&vout(0,idx),ny,voc);
+            fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+            fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime.data());
+            fm.reset(voc.data());
+            std::vector<float> fdmc((size_t)nlatc*ny);
 
             // loop around all receivers
             for(int i=0;i<nr;i++){
                 fmat2 fdm(nx,ny);
-                float t = fm.raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm.data());
+                float t = fm.raypath(scx,p.srcz,rcx[i],p.rcz[i],fdmc.data());
+                kernel_to_geographic(fdmc.data(),ny,fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[i] = t;
                 }
@@ -721,6 +736,107 @@ set_model(const fmat3 &dep,float goxd,float gozd,float dvxd,float dvzd)
     lon0 = gozd;
     dlat = dvxd;
     dlon = dvzd;
+
+    // ---- build the uniform geocentric grid used by FMST ----
+    const double deg2rad = M_PI / 180., rad2deg = 180. / M_PI;
+    int nlat = dep.dimension(0);
+    std::vector<double> phic(nlat); // geocentric lat of geographic nodes, deg
+    for(int i = 0; i < nlat; i ++) {
+        double latg = (double)lat0 - i * (double)dlat;
+        phic[i] = geographic_to_geocentric_lat(latg * deg2rad) * rad2deg;
+    }
+    double gap = 1.0e30;
+    for(int i = 0; i < nlat - 1; i ++) gap = std::min(gap,phic[i] - phic[i+1]);
+    double span = phic[0] - phic[nlat-1];
+
+    // smallest uniform grid with spacing gap covering [phic[n-1],phic[0]],
+    // centred on the converted domain
+    nlatc = (int)std::ceil(span / gap - 1.0e-6) + 1;
+    for(;;) {
+        dlatc = (float)gap;
+        lat0c = (float)(phic[0] + ((nlatc - 1) * (double)dlatc - span) * 0.5);
+        double south = (double)lat0c - (nlatc - 1) * (double)dlatc;
+        if((double)lat0c >= phic[0] && south <= phic[nlat-1]) break;
+        nlatc += 1;
+    }
+
+    // interpolation weights (linear in latitude), clamped at the ends
+    ic0.resize(nlatc); wc.resize(nlatc);
+    int i = 0;
+    for(int k = 0; k < nlatc; k ++) {
+        double phi = (double)lat0c - k * (double)dlatc;
+        if(phi >= phic[0]) {
+            ic0[k] = 0; wc[k] = 0.0f;
+        }
+        else if(phi <= phic[nlat-1]) {
+            ic0[k] = nlat - 2; wc[k] = 1.0f;
+        }
+        else {
+            while(phic[i+1] >= phi) i ++;
+            ic0[k] = i;
+            wc[k] = (float)((phic[i] - phi) / (phic[i] - phic[i+1]));
+        }
+    }
+}
+
+/**
+ * @brief interpolate a 2-D map from the geographic model grid to the
+ *        geocentric FMST grid (along latitude only)
+ * @param vg map on the geographic grid, shape(nlat,ny), column major
+ * @param ny # of longitude nodes
+ * @param vc output map on the geocentric grid, shape(nlatc,ny)
+ */
+void RayTracingFMM ::
+map_to_geocentric(const double *vg,int ny,std::vector<double> &vc) const
+{
+    int nlat = depth.dimension(0);
+    vc.resize((size_t)nlatc * ny);
+    for(int j = 0; j < ny; j ++) {
+        const double *col = vg + (size_t)j * nlat;
+        double *out = vc.data() + (size_t)j * nlatc;
+        for(int k = 0; k < nlatc; k ++) {
+            double w = wc[k];
+            out[k] = (1.0 - w) * col[ic0[k]] + w * col[ic0[k]+1];
+        }
+    }
+}
+
+/**
+ * @brief map a Frechet kernel from the geocentric FMST grid back to the
+ *        geographic model grid with the transpose of map_to_geocentric,
+ *        so that it is the exact derivative w.r.t. the geographic nodes
+ * @param fdmc kernel on the geocentric grid, shape(nlatc,ny)
+ * @param ny # of longitude nodes
+ * @param fdmg output kernel on the geographic grid, shape(nlat,ny)
+ */
+void RayTracingFMM ::
+kernel_to_geographic(const float *fdmc,int ny,float *fdmg) const
+{
+    int nlat = depth.dimension(0);
+    for(int j = 0; j < ny; j ++) {
+        const float *col = fdmc + (size_t)j * nlatc;
+        float *out = fdmg + (size_t)j * nlat;
+        for(int i = 0; i < nlat; i ++) out[i] = 0.0f;
+        for(int k = 0; k < nlatc; k ++) {
+            float w = wc[k];
+            out[ic0[k]]   += (1.0f - w) * col[k];
+            out[ic0[k]+1] += w * col[k];
+        }
+    }
+}
+
+/**
+ * @brief geocentric colatitudes (rad) of the source and receivers of a pair
+ *        (the stored StationPair coordinates are geographic)
+ */
+void RayTracingFMM ::
+pair_to_geocentric(const StationPair &p,float &scx,std::vector<float> &rcx) const
+{
+    scx = geographic_to_geocentric_colat(p.srcx);
+    rcx.resize(p.nr);
+    for(int i = 0; i < p.nr; i ++) {
+        rcx[i] = geographic_to_geocentric_colat(p.rcx[i]);
+    }
 }
 
 /**
@@ -775,14 +891,21 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
             std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
-            fm.run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
-            fm.reset(&vout(0,idx));
+            float scx; std::vector<float> rcx;
+            std::vector<double> vcc,voc;
+            pair_to_geocentric(p,scx,rcx);
+            map_to_geocentric(&vc(0,idx),ny,vcc);
+            map_to_geocentric(&vout(0,idx),ny,voc);
+            fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+            fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime.data());
+            fm.reset(voc.data());
+            std::vector<float> fdmc((size_t)nlatc*ny);
             
             // loop all receivers to add grads
             for(int ir = 0; ir < nr; ir ++) {
                 fmat2 fdm(nx,ny);
-                float t = fm.raypath(p.srcx,p.srcz,p.rcx[ir],p.rcz[ir],fdm.data());
+                float t = fm.raypath(scx,p.srcz,rcx[ir],p.rcz[ir],fdmc.data());
+                kernel_to_geographic(fdmc.data(),ny,fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[ir] = t;
                 }

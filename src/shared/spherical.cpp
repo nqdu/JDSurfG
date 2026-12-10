@@ -24,3 +24,31 @@ extern "C" float delsph(float colatrad1,float lonrad1,float colatrad2,
 
     return del;
 }
+/**
+ * \brief geographic (geodetic) latitude -> geocentric latitude, in rad
+ *  (formula previously in gravity/transform.cpp: geogra2geocenlat)
+ */
+double geographic_to_geocentric_lat(double hlat)
+{
+    const double halfpi = 0.5 * M_PI;
+    double x;
+    if ((halfpi - std::fabs(hlat)) >= 0.05) {   // far away from the pole
+        x = std::atan(0.993277 * std::tan(hlat));
+    }
+    else {                                      // special formula near pole
+        if (hlat > 0)
+            x = hlat / 0.993277 - 0.010632;
+        else
+            x = hlat / 0.993277 + 0.010632;
+    }
+    return x;
+}
+
+/**
+ * \brief geographic colatitude -> geocentric colatitude, in rad
+ */
+float geographic_to_geocentric_colat(float colat)
+{
+    const double halfpi = 0.5 * M_PI;
+    return (float)(halfpi - geographic_to_geocentric_lat(halfpi - (double)colat));
+}
