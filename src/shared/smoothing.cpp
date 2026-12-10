@@ -259,7 +259,7 @@ smooth_cart_pde(float* gradin,int nx,int ny,int nz,
  * @param dx/dy/dz grid interval in each direction, in deg/km
  * @param sigma_h/v smooth parameter in theta/phi and r direction
 */
-static void
+void
 smooth_sph_pde(float* gradin,int nx,int ny,int nz,
                 float dx,float dy,float dz,
                 float lat0,float lon0,float z0,

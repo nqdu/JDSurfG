@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [ master, devel ]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  EIGEN_VERSION: 5.0.0
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake
+
+      - name: Cache Eigen
+        id: cache-eigen
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/eigen-${{ env.EIGEN_VERSION }}
+          key: eigen-${{ env.EIGEN_VERSION }}
+
+      - name: Download Eigen
+        if: steps.cache-eigen.outputs.cache-hit != 'true'
+        run: |
+          cd ${{ runner.temp }}
+          curl -fsSL -o eigen.tar.gz \
+            https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.tar.gz
+          tar xzf eigen.tar.gz
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCXX=g++ \
+            -DEIGEN_INC=${{ runner.temp }}/eigen-${EIGEN_VERSION} \
+            -DBUILD_TEST=TRUE
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Unit tests
+        env:
+          OMP_NUM_THREADS: 2
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Check executables
+        run: ls -l bin/mkmat bin/syngrav bin/DSurfTomo bin/JointTomo

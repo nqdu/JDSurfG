@@ -5,7 +5,6 @@ cmake_minimum_required(VERSION 3.10.0)
 ################## compiler options ##################
 # compiler
 set(CMAKE_CXX_COMPILER          ${CXX})
-set(CMAKE_FORTRAN_COMPILER     ${FC})
 
 # compiler flags
 set(CMAKE_CXX_FLAGS             ${CXXFLAGS}) 
@@ -28,26 +27,22 @@ setDefault(BUILD_TEST   FALSE)
 setDefault(CMAKE_CXX_STANDARD 14)
 
 # project
-project(JDSurfG LANGUAGES CXX Fortran)
+project(JDSurfG LANGUAGES CXX)
 
 # build type 
 set(CMAKE_BUILD_TYPE RELEASE)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
-set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/obj)
 
 ################# cmake setup #################
 set(CMAKE_CXX_FLAGS  "-g  -DEIGEN_DONT_PARALLELIZE")
 set(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/bin)
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
   set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -march=native")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -march=native -ffixed-line-length-none")
 elseif (CMAKE_CXX_COMPILER_ID MATCHES "Intel")
   set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -xHost -DEIGEN_STRONG_INLINE=inline")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -xHost -extend-source")
 else () # mac
   set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -march=native")
   #SET(CMAKE_CXX_FLAGS_RELEASE "")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -march=native -ffixed-line-length-none")
 endif()
 
 set(CMAKE_VERBOSE_MAKEFILE off)
@@ -57,7 +52,6 @@ find_package(OpenMP REQUIRED)
 if (OPENMP_FOUND)
   include_directories(${OpenMP_CXX_INCLUDE_DIRS})
   set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-  set (CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${OpenMP_Fortran_FLAGS}")
   set (CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
 endif()
 
@@ -88,6 +82,10 @@ if (${BUILD_TEST})
   target_link_libraries(test_smooth share)
   add_executable(test_swd ${PROJECT_SOURCE_DIR}/test/swd/main.cpp)
   target_link_libraries(test_swd SWD share)
+
+  # unit tests (ctest)
+  enable_testing()
+  add_subdirectory(${PROJECT_SOURCE_DIR}/test/unit)
 endif()
 
 target_link_libraries(mkmat gravity share OpenMP::OpenMP_CXX)
