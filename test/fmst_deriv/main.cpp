@@ -5,7 +5,7 @@
 int main (){
     int nx = 33 ,ny = 36;
     float dx = 0.3,dy = 0.3,lat0 = 35.3,lon0 = 99.7;
-    fmst_init(nx,ny,lat0,lon0,dx,dy);
+    fmst::FMST fm(nx,ny,lat0,lon0,dx,dy);
 
     // velocity
     dmat2 vel(nx,ny);
@@ -36,10 +36,10 @@ int main (){
     }
 
     // phase velocity fdm
-    fmst_run(vel.data(),srcx,srcz,rcx,rcz,nr,t);
-    fmst_reset(vel.data());
+    fm.run(vel.data(),srcx,srcz,rcx,rcz,nr,t);
+    fm.reset(vel.data());
     for(int ir = 0; ir < nr; ir ++) {
-        fmst_raypath(srcx,srcz,rcx[ir],rcz[ir],fdm.data());
+        fm.raypath(srcx,srcz,rcx[ir],rcz[ir],fdm.data());
     }
 
     // write output 
@@ -60,11 +60,10 @@ int main (){
             vel(ix,iy) = 2.5;
         }
     }
-    fmst_reset(vel.data());
+    fm.reset(vel.data());
     for(int ir = 0; ir < nr; ir ++) {
-        fmst_raypath(srcx,srcz,rcx[ir],rcz[ir],fdm.data());
+        fm.raypath(srcx,srcz,rcx[ir],rcz[ir],fdm.data());
     }
-    fmst_finalize();
 
     fp = fopen("fdm_group.dat","w");
     for(int iy = 0; iy < ny; iy ++) {

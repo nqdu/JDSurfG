@@ -1,26 +1,8 @@
 #include "shared/csr_matrix.hpp" 
+#include "shared/lsmr.hpp"
 #include <fstream>
 
 extern "C"{
-void LSMR(int m, int n, int lenrw, int *rw, int *col, 
-        float *val, float *b, float damp, float atol, float btol,
-        float conlim, int itnlim, int localSize, float *x, 
-        int *istop, int *itn, float *normA, float *condA, 
-        float *normr, float *normAr, float *normx);
-
-/**
- * LSMR Solver for Compressed Sparse Row Matrix.       
- * For more details please see the subroutine in src/utils/lsmrModule_csr.f90
- * @param verbose if verbose > 0, print log information on the screen
- * @param num_threads number of threads used in solving linear system
- */
-void LSMR_csr(int m, int n, float *val,int *indices,int *indptr, 
-            const float *b, float damp, float atol, float btol,
-        float conlim, int itnlim, int localSize, float *x, 
-        int *istop, int *itn, float *normA, float *condA, 
-        float *normr, float *normAr, float *normx,int verbose,
-        int num_threads);
-
 void myaprod_csr(int mode,float * __restrict x, float * __restrict y,
                 const int *indices,const int *indptr,int row,int col, 
                 const float *data,int nprocs);
@@ -121,7 +103,7 @@ lsmr_solver(float *x,const float *b,LSMRDict<float> &dict) const
     int show = 1;
     if(dict.verbose == false) show = 0;
 
-    LSMR_csr(MATRIX_ROW,MATRIX_COL,data,indices,indptr,b,dict.damp,dict.atol,dict.btol,
+    LSMR_csr_cpp(MATRIX_ROW,MATRIX_COL,data,indices,indptr,b,dict.damp,dict.atol,dict.btol,
         dict.conlim,dict.itnlim,dict.localSize,x,&dict.istop,
         &dict.itn,&dict.anorm,&dict.acond,&dict.rnorm,
         &dict.arnorm,&dict.xnorm,show,dict.num_threads);

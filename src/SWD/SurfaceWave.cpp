@@ -1,5 +1,6 @@
 #include "SWD/SurfaceWave.hpp"
 #include "SWD/swd.hpp"
+#include "SWD/fmst.hpp"
 #include "shared/parallel.hpp"
 #include "SWD/empirical.hpp"
 #include "shared/csr_matrix.hpp"
@@ -319,7 +320,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
                 for(int i = 0; i < nt; i ++) {
                     int k = i + idx;
                     double cg;
-                    sregn96_(rthk,rvp,rvs,rrho,rmax,&tRc(i,mode),vc + k,&cg,
+                    sregn96_cpp(rthk,rvp,rvs,rrho,rmax,&tRc(i,mode),vc + k,&cg,
                             ur,uz,tr,tz,dcdar,dcdbr,dcdhr,dcdrr,iflsph);
                     _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                                 rthk,rvp,rvs,rrho,rmax,dcdar,kvp+k*nz);
@@ -348,7 +349,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
             surfdisp(rthk,rvp,rvs,rrho,rmax,t2.data(),c2.data(),nt,"Rc",mode,sphere);
             for(int i=0;i<nt;i++){
                 int k = i + idx;
-                sregnpu_(rthk,rvp,rvs,rrho,rmax,&tRg(i,mode),cp.data()+i,vc+k,
+                sregnpu_cpp(rthk,rvp,rvs,rrho,rmax,&tRg(i,mode),cp.data()+i,vc+k,
                         ur,uz,tr,tz,&t1[i],&c1[i],&t2[i],&c2[i],dcdar,
                         dcdbr,dcdhr,dcdrr,dudar,dudbr,dudhr,dudrr,iflsph);
                 _ParamConvert(dep,vp,vs,rho,nz,sublayer,
@@ -373,7 +374,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
                 for(int i = 0; i < nt; i ++) {
                     int k = i + idx;
                     double cg;
-                    slegn96_(rthk,rvs,rrho,rmax,&tLc(i,mode),vc+k,&cg,
+                    slegn96_cpp(rthk,rvs,rrho,rmax,&tLc(i,mode),vc+k,&cg,
                             uz,tz,dcdbr,dcdhr,dcdrr,iflsph);
                     _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                                 rthk,rvp,rvs,rrho,rmax,dcdbr,kvs+k*nz);
@@ -413,7 +414,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
             );
             for(int i=0;i<nt;i++){
                 int k = i + idx;
-                slegnpu_(rthk,rvs,rrho,rmax,&tLg(i,mode),&cp[i],vc+k,uz,tz,
+                slegnpu_cpp(rthk,rvs,rrho,rmax,&tLg(i,mode),&cp[i],vc+k,uz,tz,
                         &t1[i],&c1[i], &t2[i],&c2[i],dcdbr,dcdhr,dcdrr,
                         dudbr,dudhr,dudrr,iflsph);
                 _ParamConvert(dep,vp,vs,rho,nz,sublayer,
@@ -559,20 +560,18 @@ travel_time(const fmat3 &vs,fvec &data) const
         float ttime[nr];
 
         // run fmst
-        fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-        fmst_run(&vc(0,idx),p.srcx,p.srcz,p.rcx.data(),p.rcz.data(),nr,ttime);
-        fmst_reset(&vout(0,idx));
+        fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
+        fm.run(&vc(0,idx),p.srcx,p.srcz,p.rcx.data(),p.rcz.data(),nr,ttime);
+        fm.reset(&vout(0,idx));
 
         for(int i=0;i<nr;i++){
             if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                 float fdm[nx*ny];
-                ttime[i] = fmst_raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm);
+                ttime[i] = fm.raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm);
             }
             data[p.counter + i] = ttime[i];
         }
 
-        // destroy mem
-        fmst_finalize();
     }
 }
 
@@ -646,14 +645,14 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
             std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-            fmst_run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
-            fmst_reset(&vout(0,idx));
+            fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
+            fm.run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
+            fm.reset(&vout(0,idx));
 
             // loop around all receivers
             for(int i=0;i<nr;i++){
                 fmat2 fdm(nx,ny);
-                float t = fmst_raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm.data());
+                float t = fm.raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[i] = t;
                 }
@@ -692,8 +691,6 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
                 data[p.counter + i] = ttime[i];
             }
 
-            // destroy memory
-            fmst_finalize();
         }
 
         // close file
@@ -778,14 +775,14 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
             std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-            fmst_run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
-            fmst_reset(&vout(0,idx));
+            fmst::FMST fm(nx,ny,lat0,lon0,dlat,dlon);
+            fm.run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime.data());
+            fm.reset(&vout(0,idx));
             
             // loop all receivers to add grads
             for(int ir = 0; ir < nr; ir ++) {
                 fmat2 fdm(nx,ny);
-                float t = fmst_raypath(p.srcx,p.srcz,p.rcx[ir],p.rcz[ir],fdm.data());
+                float t = fm.raypath(p.srcx,p.srcz,p.rcx[ir],p.rcz[ir],fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[ir] = t;
                 }
@@ -804,8 +801,6 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
                 grad_all.col(myrank) += frechet * (ttime[ir] - obst(p.counter + ir));
             }
 
-            // destroy mem
-            fmst_finalize();
         }
     }
 

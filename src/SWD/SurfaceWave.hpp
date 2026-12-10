@@ -4,51 +4,8 @@
 #include "numerical.hpp"
 #include <string>
 
-// FMST extensions
-extern "C"{
-/**
- * @brief initialize fmst lib 
- * @param nx,ny grid dimension for lat/lon direction
- * @param goxdf,gozdf upper left points lat/lon, in deg 
- * @param dxvdf,dvzdf lat/lon interval, in deg 
-*/
-void fmst_init(int nx,int ny,float goxdf,float gozdf,
-            float dvxdf,float dvzdf);
-
-/**
- * @brief destroy memory in fmst lib
-*/
-void fmst_finalize();
-
-/**
- * @brief compute travel time field 
- * @param velf input velocity model, shape(nlat,nlon), column major
- * @param srcx/z source colat/lon, in rad
- * @param rcx/z receiver source colat/lon, in rad, shape(nr)
- * @param nr # or receivers
- * @param ttime # travel time at receivers, shape(nr)
-*/
-void fmst_run(const double *velf,float srcx,float srcz,
-                const float *rcx,const float *rcz,int nr,float *ttime);
-
-/**
- * @brief reset velocity model as velin
- * 
- * @param velin 
- */
-void fmst_reset(const double *velin);
-
-/**
- * @brief compute traveltime/frechet kernel from a given s-r setting by using raypath
- * @param velf input velocity model, shape(nlat,nlon), column major, maybe differ from fmst_travel
- * @param srcx/z source colat/lon, in rad
- * @param rcx/z receiver source colat/lon, in rad, shape(nr)
- * @param fdm # frechet kernel, shape(nlat,nlon), col major
- * @return t travel time for this s-r setting
-*/
-float fmst_raypath(float scx,float scz,float rcx,float rcz,float *fdm);
-
-}
+// FMST: fast marching surface wave tomography (C++ port, see SWD/fmst.hpp)
+#include "SWD/fmst.hpp"
 
 struct StationPair
 {

@@ -89,13 +89,13 @@ void surfdisp(const float *thk,const float *vp,const float *vs,const float *rho,
 
     if(sphere == true) ifsph = 1;
     int ierr;
-    surfdisp96_(thk,vp,vs,rho,nlayer,ifsph,iwave,mode+1,igr,kmax,t,cg,&ierr);
+    surfdisp96_cpp(thk,vp,vs,rho,nlayer,ifsph,iwave,mode+1,igr,kmax,t,cg,&ierr);
 
     // check nan and 0.0
     if(ierr != 0){
         for(int i = 0; i < kmax; i++){
             if(cg[i] == 0.0 || std:: isnan(cg[i])) {
-                surfdisp96_(thk,vp,vs,rho,nlayer,ifsph,iwave,mode+1,igr,1,&t[i],&cg[i],&ierr);
+                surfdisp96_cpp(thk,vp,vs,rho,nlayer,ifsph,iwave,mode+1,igr,1,&t[i],&cg[i],&ierr);
                 if(ierr !=0 || cg[i] == 0.0 || std:: isnan(cg[i])) {
                     printf("cannot find dispersion T= %f\n",t[i]);
                     printf("thk vp vs rho\n");
@@ -141,7 +141,7 @@ void groupvel_l(const float *thk,const float *vs,const float *rho,
 
     // convert phase to group velocity
     for(int i=0;i<kmax;i++){
-        slegn96_(thk,vs,rho,nlayer,&t[i],cp+i,cg+i,uu,tt,dcdb,dcdh,dcdr,iflsph);
+        slegn96_cpp(thk,vs,rho,nlayer,&t[i],cp+i,cg+i,uu,tt,dcdb,dcdh,dcdr,iflsph);
     }
 }
 
@@ -169,7 +169,7 @@ void groupvel_r(const float *thk,const float *vp,const float *vs,
 
     // convert phase to group velocity
     for(int i=0;i<kmax;i++){
-        sregn96_(thk,vp,vs,rho,nlayer,t+i,cp+i,cg+i,
+        sregn96_cpp(thk,vp,vs,rho,nlayer,t+i,cp+i,cg+i,
                 ur,uz,tr,tz,dcda,dcdb,dcdh,dcdr,iflsph);
     }
 }
