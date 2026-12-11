@@ -23,17 +23,14 @@
  * Arithmetic is single precision exactly where the Fortran uses REAL(4).
  */
 
-#include <Eigen/Core>
 #include "constants.hpp"
+#include "numerical.hpp"
 #include <vector>
 
 namespace fmst {
 
 class FMST {
 public:
-    typedef Eigen::Matrix<float,Eigen::Dynamic,Eigen::Dynamic> fmat;
-    typedef Eigen::Matrix<int,Eigen::Dynamic,Eigen::Dynamic>   imat;
-
     FMST() = default;
 
     /**
@@ -89,13 +86,13 @@ public:
 
     // ---- read-only access to internal results (coarse propagation grid,
     //      shape(nnz,nnx): row = lon node, col = colat node)
-    const fmat &traveltime_field() const { return ttn_; }
-    const fmat &velocity_field()   const { return veln_; }
-    const fmat &reset_velocity_field() const { return velnew_; }
+    const fmat2 &traveltime_field() const { return ttn_; }
+    const fmat2 &velocity_field()   const { return veln_; }
+    const fmat2 &reset_velocity_field() const { return velnew_; }
     // refined source grid of the last run(), shape(nnzr,nnxr)
-    const fmat &refined_traveltime_field() const { return ttnr_; }
-    const imat &refined_status() const { return nstsr_; }
-    const fmat &refined_velocity_field() const { return velr_; }
+    const fmat2 &refined_traveltime_field() const { return ttnr_; }
+    const imat2 &refined_status() const { return nstsr_; }
+    const fmat2 &refined_velocity_field() const { return velr_; }
     int nnx() const { return nnx_; }
     int nnz() const { return nnz_; }
 
@@ -147,13 +144,13 @@ private:
         const float *risti; // earth*sin(gox+ix*dnx), size nnx
     };
 
-    void gridder(const double *pv,fmat &veln);
+    void gridder(const double *pv,fmat2 &veln);
     void bsplrefine();
     void travel(Grid &g,float scx,float scz,int urg);
     void fouds2(const Grid &g,int iz,int ix) const;
     bool map_refined_to_coarse();
     float srtimes(float scx,float scz,float rcx,float rcz) const;
-    float interp_vel(const fmat &v,float x,float z,int ipx,int ipz) const;
+    float interp_vel(const fmat2 &v,float x,float z,int ipx,int ipz) const;
 
     // ---- parameters (same names as module globalp)
     int gdx_ = 8, gdz_ = 8, asgr_ = 1, sgdl_ = 8, sgs_ = 8;
@@ -174,12 +171,12 @@ private:
     bool has_velnew_ = false;
 
     // ---- arrays (column major)
-    fmat velv_;                 // (nvx+2,nvz+2) B-spline vertex values
-    fmat veln_, ttn_;           // (nnz,nnx) coarse grid
-    imat nsts_;                 // (nnz,nnx)
-    fmat velnew_;               // (nnz,nnx) model given to reset()
-    fmat velr_, ttnr_;          // (nnzr,nnxr) refined source grid
-    imat nstsr_;                // (nnzr,nnxr)
+    fmat2 velv_;                // (nvx+2,nvz+2) B-spline vertex values
+    fmat2 veln_, ttn_;          // (nnz,nnx) coarse grid
+    imat2 nsts_;                // (nnz,nnx)
+    fmat2 velnew_;              // (nnz,nnx) model given to reset()
+    fmat2 velr_, ttnr_;         // (nnzr,nnxr) refined source grid
+    imat2 nstsr_;               // (nnzr,nnxr)
     std::vector<float> risti_, ristir_;
     std::vector<float> rgx_, rgz_;   // ray path work space
     NarrowBand band_;

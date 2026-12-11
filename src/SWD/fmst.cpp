@@ -219,11 +219,11 @@ void FMST::finalize()
 // B-spline interpolation of the vertex grid onto the propagation grid
 /////////////////////////////////////////////////////////////////////////////
 
-void FMST::gridder(const double *pv,fmat &veln)
+void FMST::gridder(const double *pv,fmat2 &veln)
 {
     const int nx = nvx_ + 2, ny = nvz_ + 2;
     // velv(i,j) (Fortran, i->z, j->x) == velv_(j,i)
-    velv_ = Eigen::Map<const Eigen::MatrixXd>(pv,nx,ny).cast<float>();
+    velv_ = Eigen::Map<const dmat2>(pv,nx,ny).cast<float>();
     veln.resize(nnz_,nnx_);
 
     std::vector<float> ui((gdx_ + 1) * 4), vi((gdz_ + 1) * 4);
@@ -796,7 +796,7 @@ void FMST::reset(const double *velin)
 
 // bilinear velocity at (x,z) in coarse cell (ipx,ipz) (1-based), skipping
 // nodes beyond the grid, as in fmst_raypath
-float FMST::interp_vel(const fmat &v,float x,float z,int ipx,int ipz) const
+float FMST::interp_vel(const fmat2 &v,float x,float z,int ipx,int ipz) const
 {
     const float *vel = v.data();
     float drx = (x - gox_) - (float)(ipx - 1) * dnx_;
@@ -815,9 +815,9 @@ float FMST::interp_vel(const fmat &v,float x,float z,int ipx,int ipz) const
 
 float FMST::raypath(float scx,float scz,float rcx,float rcz,float *fdm_out)
 {
-    const fmat &vnew = has_velnew_ ? velnew_ : veln_;
+    const fmat2 &vnew = has_velnew_ ? velnew_ : veln_;
     const int nx = nvx_ + 2;
-    Eigen::Map<fmat> fdm(fdm_out,nvx_ + 2,nvz_ + 2);   // fdm(x,z)
+    Eigen::Map<fmat2> fdm(fdm_out,nvx_ + 2,nvz_ + 2);   // fdm(x,z)
     fdm.setZero();
     float *F = fdm.data();
 
