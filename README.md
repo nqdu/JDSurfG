@@ -48,6 +48,10 @@ cmake .. -DCXX=g++ -DEIGEN_INC=/path/to/eigen
 make -j4
 ```
 
+By default the code is optimised for the build machine (`-march=native`, or `-xHost`
+with Intel compilers). Add `-DNATIVE=FALSE` to build portable binaries, for example on
+a login node whose CPU differs from the compute nodes.
+
 The executables are written to `bin/`:
 
 | Program | Purpose |

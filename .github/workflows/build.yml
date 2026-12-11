@@ -40,7 +40,8 @@ jobs:
           cmake -S . -B build \
             -DCXX=g++ \
             -DEIGEN_INC=${{ runner.temp }}/eigen-${EIGEN_VERSION} \
-            -DBUILD_TEST=TRUE
+            -DBUILD_TEST=TRUE \
+            -DNATIVE=FALSE
 
       - name: Build
         run: cmake --build build -j 4

@@ -24,6 +24,8 @@ endif()
 endmacro()
 setDefault(EIGEN_INC   "~/software/eigen-5.0.0")
 setDefault(BUILD_TEST   FALSE)
+# optimise for the build machine (-march=native / -xHost); set OFF for portable binaries
+setDefault(NATIVE       TRUE)
 setDefault(CMAKE_CXX_STANDARD 14)
 
 # project
@@ -36,13 +38,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 ################# cmake setup #################
 set(CMAKE_CXX_FLAGS  "-g  -DEIGEN_DONT_PARALLELIZE")
 set(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/bin)
-if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+if (CMAKE_CXX_COMPILER_ID MATCHES "Intel")
+  set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -DEIGEN_STRONG_INLINE=inline")
+  if (${NATIVE})
+    set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -xHost")
+  endif()
+elseif (${NATIVE}) # GNU, clang
   set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -march=native")
-elseif (CMAKE_CXX_COMPILER_ID MATCHES "Intel")
-  set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -xHost -DEIGEN_STRONG_INLINE=inline")
-else () # mac
-  set(CMAKE_CXX_FLAGS_RELEASE " ${CMAKE_CXX_FLAGS_RELEASE} -march=native")
-  #SET(CMAKE_CXX_FLAGS_RELEASE "")
 endif()
 
 set(CMAKE_VERBOSE_MAKEFILE off)
