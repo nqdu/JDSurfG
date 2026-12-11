@@ -160,9 +160,12 @@ void interpolate_topo(const std::string &topofile,
     }
     int nx_topo, ny_topo;
     float lon0,lat0, dlon, dlat;
-    fscanf(fp,"%d%d",&nx_topo,&ny_topo);
-    fscanf(fp,"%f%f",&lat0,&lon0);
-    fscanf(fp,"%f%f",&dlat,&dlon);
+    if(fscanf(fp,"%d%d",&nx_topo,&ny_topo) != 2 ||
+       fscanf(fp,"%f%f",&lat0,&lon0) != 2 ||
+       fscanf(fp,"%f%f",&dlat,&dlon) != 2) {
+        printf("cannot read the header of %s\n",topofile.c_str());
+        exit(1);
+    }
     // topo(ilat,ilon), latitude fastest in the file (same as the model)
     fmat2 topo(nx_topo,ny_topo);
     for(int j=0;j<ny_topo;j++){

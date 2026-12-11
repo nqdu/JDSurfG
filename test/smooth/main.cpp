@@ -11,11 +11,15 @@ int main () {
 
     // read parameters
     FILE *fp = fopen("smooth.in","r");
-    char line[256];
-    fgets(line,sizeof(line),fp);  sscanf(line,"%d%d%d",&nx,&ny,&nz);
-    fgets(line,sizeof(line),fp);  sscanf(line,"%f%f%f",&dx,&dy,&dz);
-    fgets(line,sizeof(line),fp);  sscanf(line,"%f%f%f",&lat0,&lon0,&z0);
-    fgets(line,sizeof(line),fp);  sscanf(line,"%f%f",&sigma_h,&sigma_v);
+    char l1[256],l2[256],l3[256],l4[256];
+    if(fp == NULL ||
+       !fgets(l1,sizeof(l1),fp) || sscanf(l1,"%d%d%d",&nx,&ny,&nz) != 3 ||
+       !fgets(l2,sizeof(l2),fp) || sscanf(l2,"%f%f%f",&dx,&dy,&dz) != 3 ||
+       !fgets(l3,sizeof(l3),fp) || sscanf(l3,"%f%f%f",&lat0,&lon0,&z0) != 3 ||
+       !fgets(l4,sizeof(l4),fp) || sscanf(l4,"%f%f",&sigma_h,&sigma_v) != 2) {
+        printf("cannot read smooth.in\n");
+        return 1;
+    }
     fclose(fp);
 
     // gradient 

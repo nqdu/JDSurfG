@@ -1,4 +1,5 @@
 #include "SWD/swd.hpp"
+#include <cstdlib>
 #include <iostream>
 #include "numerical.hpp"
 
@@ -281,10 +282,16 @@ int main () {
     // read model
     int nz;
     FILE *fp = fopen("model.txt","r");
-    fscanf(fp,"%d",&nz);
+    if(fp == NULL || fscanf(fp,"%d",&nz) != 1) {
+        printf("cannot read model.txt\n");
+        exit(1);
+    }
     z.resize(nz); vp.resize(nz); vs.resize(nz); rho.resize(nz);
     for(int i = 0; i < nz; i ++) {
-        fscanf(fp,"%f%f%f%f",&z[i],&vs[i],&vp[i],&rho[i]);
+        if(fscanf(fp,"%f%f%f%f",&z[i],&vs[i],&vp[i],&rho[i]) != 4) {
+            printf("cannot read layer %d of model.txt\n",i);
+            exit(1);
+        }
     }
     fclose(fp);
 
