@@ -4,6 +4,7 @@
  * Modified by Nanqiao Du by adding parallel module and coordinate format matrix
 */
 #include "gravity/gravity_module.hpp"
+#include "constants.hpp"
 #include <cmath>
 #include "shared/parallel.hpp"
 #include "gravity/transform.hpp"
@@ -13,7 +14,7 @@
 
 const double  degrad2 = M_PI/180.0;
 const double  hpi2 =  M_PI*0.5;
-const float  rearth2=6371.0;
+const float  rearth2=(float)EARTH_RADIUS;
 const float G = 6.667E-6;
 /*
 	Change NMAX and NSCALE bigger for more accurate results,
@@ -345,8 +346,8 @@ void gravmat_one_row(MOD3DSphGra &mod3dsphgra, double ro, double lonrado,
 
         //====calculate the distance from source to observation point,
         //====determine the parameters for Gauss-Legendre quadrature integration
-        dx = fabs( dlonrad*6371.0*sin(colatrads1) );
-        dy = fabs( dcolatrad *6371.0 );
+        dx = fabs( dlonrad*EARTH_RADIUS*sin(colatrads1) );
+        dy = fabs( dcolatrad *EARTH_RADIUS );
         dz = fabs( dr );
 
         cal_minDis( mindis, colatrado, lonrado, ro, colatrads1, lonrads1, colatrads2, lonrads2, rs2 );

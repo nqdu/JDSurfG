@@ -1,2 +1,2 @@
-file(GLOB_RECURSE SOURCE "*.cpp" "*.f90" "*.f")
+file(GLOB_RECURSE SOURCE "*.cpp")
 add_library(SWD ${SOURCE})

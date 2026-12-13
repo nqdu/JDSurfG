@@ -1,4 +1,5 @@
 #include <cmath>
+#include "shared/spherical.hpp"
 
 const double pi = M_PI;
 /*
@@ -8,22 +9,8 @@ const double pi = M_PI;
 */
 double geogra2geocenlat(double hlat)
 {
-    double halfpi = 0.5 * pi;
-    double x;
-
-    if ((halfpi - fabs(hlat)) >= 0.05) {    //===far away from the pole==
-        //x = atan(0.993277*sin(hlat)/cos(hlat));
-        x = atan(0.993277*tan(hlat));
-    }
-    else {
-        /* Special formula near pole */
-        if (hlat > 0)
-        x  = hlat/0.993277 - 0.010632;
-        else
-        x  = hlat/0.993277 + 0.010632;
-    }
-
-    return x;
+    // single shared implementation, also used by the surface-wave solver
+    return geographic_to_geocentric_lat(hlat);
 }
 
 //------convert geocentric latitude back to geographic latitude-------------
@@ -54,7 +41,7 @@ double  geocen2geogralat(double hlat)
 double compute_length(double colatErad, double lonErad, double RE, 
                     double colatSrad, double lonSrad, double RS )
 {
-    //double R = 6371.0;
+    //double R = EARTH_RADIUS;
     double PIhalf = 0.5 * pi;
     double Lates, Lones, Res, rep;
     double latErad, latSrad;

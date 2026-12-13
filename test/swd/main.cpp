@@ -1,4 +1,5 @@
 #include "SWD/swd.hpp"
+#include <cstdlib>
 #include <iostream>
 #include "numerical.hpp"
 
@@ -140,7 +141,7 @@ void compute_kernel(const float *vs,const float *vp,const float *rho,const float
         for(int i = 0; i < nt ;i ++) {
             double cg;
             int k = i;
-            sregn96_(rthk,rvp,rvs,rrho,rmax,t + i,cout+i,&cg,
+            sregn96_cpp(rthk,rvp,rvs,rrho,rmax,t + i,cout+i,&cg,
                     ur,uz,tr,tz,dcdar,dcdbr,dcdhr,dcdrr,iflsph);
             _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                         rthk,rvp,rvs,rrho,rmax,dcdar,kvp+k*nz);
@@ -163,7 +164,7 @@ void compute_kernel(const float *vs,const float *vp,const float *rho,const float
         surfdisp(rthk,rvp,rvs,rrho,rmax,t2,c2,nt,"Rc",mode,sphere);
         for(int i=0;i<nt;i++){
             int k = i;
-            sregnpu_(rthk,rvp,rvs,rrho,rmax,t + i,cp+i,cout+k,
+            sregnpu_cpp(rthk,rvp,rvs,rrho,rmax,t + i,cp+i,cout+k,
                     ur,uz,tr,tz,t1+i,c1+i,t2+i,c2+i,dcdar,
                     dcdbr,dcdhr,dcdrr,dudar,dudbr,dudhr,dudrr,iflsph);
             _ParamConvert(dep,vp,vs,rho,nz,sublayer,
@@ -181,7 +182,7 @@ void compute_kernel(const float *vs,const float *vp,const float *rho,const float
         for(int i = 0; i < nt; i ++) {
             int k = i;
             double cg;
-            slegn96_(rthk,rvs,rrho,rmax,t + i,cout+k,&cg,
+            slegn96_cpp(rthk,rvs,rrho,rmax,t + i,cout+k,&cg,
                     uz,tz,dcdbr,dcdhr,dcdrr,iflsph);
             _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                         rthk,rvp,rvs,rrho,rmax,dcdbr,kvs+k*nz);
@@ -205,7 +206,7 @@ void compute_kernel(const float *vs,const float *vp,const float *rho,const float
         surfdisp(rthk,rvp,rvs,rrho,rmax,t2,c2,nt,"Lc",mode,sphere);
         for(int i=0;i<nt;i++){
             int k = i;
-            slegnpu_(rthk,rvs,rrho,rmax,t + i,cp+i,cout+k,uz,tz,
+            slegnpu_cpp(rthk,rvs,rrho,rmax,t + i,cp+i,cout+k,uz,tz,
                     t1 + i,c1 + i, t2 + i,c2 + i,dcdbr,dcdhr,dcdrr,
                     dudbr,dudhr,dudrr,iflsph);
             _ParamConvert(dep,vp,vs,rho,nz,sublayer,
@@ -281,10 +282,16 @@ int main () {
     // read model
     int nz;
     FILE *fp = fopen("model.txt","r");
-    fscanf(fp,"%d",&nz);
+    if(fp == NULL || fscanf(fp,"%d",&nz) != 1) {
+        printf("cannot read model.txt\n");
+        exit(1);
+    }
     z.resize(nz); vp.resize(nz); vs.resize(nz); rho.resize(nz);
     for(int i = 0; i < nz; i ++) {
-        fscanf(fp,"%f%f%f%f",&z[i],&vs[i],&vp[i],&rho[i]);
+        if(fscanf(fp,"%f%f%f%f",&z[i],&vs[i],&vp[i],&rho[i]) != 4) {
+            printf("cannot read layer %d of model.txt\n",i);
+            exit(1);
+        }
     }
     fclose(fp);
 

@@ -2,6 +2,8 @@
 #define JDSURFG_SWD_SWD_H_
 
 #include <iostream>
+// thread-safe C++ ports of the Computer Programs in Seismology routines
+// (the original Fortran is kept in legacy/SWD)
 extern "C"{
 
 /**
@@ -16,7 +18,7 @@ extern "C"{
  * @param dc2da(b,h,r) sensitivity kernel for vp,vs,thick and rho shape(nlayer)
  *
  */
-void sregn96_(const float *thk,const float *vp,const float *vs,const float *rhom,
+void sregn96_cpp(const float *thk,const float *vp,const float *vs,const float *rhom,
              int nlayer,const double *t,double *cp,double *cg,double *dispu,
              double *dispw,double *stressu,double *stressw,
              double *dc2da,double *dc2db,double *dc2dh,
@@ -33,7 +35,7 @@ void sregn96_(const float *thk,const float *vp,const float *vs,const float *rhom
  * @param disp,stress eigen function for u/w direction shape(nlayer)
  * @param dc2db(h,r) phase v sensitivity kernel for vs,thick and rho shape(nlayer)
  */
-void slegn96_(const float *thk,const float *vs,const float *rhom,int nlayer,
+void slegn96_cpp(const float *thk,const float *vs,const float *rhom,int nlayer,
               const double *t,double *cp,double *cg,double *disp,
               double *stress,double *dc2db,double *dc2dh,
               double *dc2dr,int iflsph);
@@ -49,7 +51,7 @@ void slegn96_(const float *thk,const float *vs,const float *rhom,int nlayer,
  * @param mode i-th mode of surface wave, 1 fundamental, 2 first higher, ....
  * @param igr 0 phase velocity, > 0 group velocity
  */
-void surfdisp96_(const float *thkm,const float *vpm,const float *vsm,
+void surfdisp96_cpp(const float *thkm,const float *vpm,const float *vsm,
                 const float *rhom,int nlayer,int iflsph,int iwave,int mode,
                 int igr,int kmax,const double *t,double *cg,int *ierr);
 
@@ -66,7 +68,7 @@ void surfdisp96_(const float *thkm,const float *vpm,const float *vsm,
  * @param dc2db(h,r) phase velocity sensitivity kernel for vs,thick and rho shape(nlayer)
  * @param du2db(h,r) group velocity sensitivity kernel for vs,thick and rho shape(nlayer)
  */
-void slegnpu_(float *thk,float *vs,float *rhom,int nlayer,
+void slegnpu_cpp(float *thk,float *vs,float *rhom,int nlayer,
                 const double *t,double *cp,double *cg,double *disp,
                 double *stress,double *t1,double *cp1,double *t2,double *cp2,
                 double *dc2db,double *dc2dh,double *dc2dr,
@@ -86,7 +88,7 @@ void slegnpu_(float *thk,float *vs,float *rhom,int nlayer,
  * @param dc2da(b,h,r) phase velocity sensitivity kernel for vp,vs,thick and rho shape(nlayer)
  * @param du2da(b,h,r) phase velocity sensitivity kernel for vp,vs,thick and rho shape(nlayer)
  */
-void sregnpu_(const float *thk,const float *vp,const float *vs,const float *rhom,
+void sregnpu_cpp(const float *thk,const float *vp,const float *vs,const float *rhom,
              int nlayer,const double *t,double *cp,double *cg,double *dispu,
              double *dispw,double *stressu,double *stressw,
              double *t1,double *cp1,double *t2,double *cp2,

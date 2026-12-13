@@ -26,7 +26,7 @@ read_receiver(std::ifstream &infile,std::string &line,std::vector<float> &rcx,
     return nr;   
 }
 
-void SurfTime::  
+void RayTracingFMM::  
 read_swd_data(const std::string &datafile)
 {
     const float DEG2RAD = M_PI / 180.;
@@ -214,7 +214,9 @@ read_swd_data(const std::string &datafile)
             float dist;
             pair.rcx[i] = rcx[i];
             pair.rcz[i] = rcz[i];
-            dist = delsph(sta1_lat,sta1_lon,rcx[i],rcz[i]);
+            // distance on the geocentric sphere used by the FMST forward model
+            dist = delsph(geographic_to_geocentric_colat(sta1_lat),sta1_lon,
+                          geographic_to_geocentric_colat(rcx[i]),rcz[i]);
             pair.dist[i] = dist;
             pair.obstime[i] = dist / v[i];
             dall ++ ;

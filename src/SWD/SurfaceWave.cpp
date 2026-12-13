@@ -1,5 +1,9 @@
 #include "SWD/SurfaceWave.hpp"
 #include "SWD/swd.hpp"
+#include "SWD/fmst.hpp"
+#include "shared/spherical.hpp"
+#include <algorithm>
+#include <cmath>
 #include "shared/parallel.hpp"
 #include "SWD/empirical.hpp"
 #include "shared/csr_matrix.hpp"
@@ -11,7 +15,7 @@
  * @param mode mode =0 fundamental, = 1 first order
  * @param wavetype wavetype, one of [Rc,Rg,Lc,Lg]
  */ 
-int SurfTime :: 
+int RayTracingFMM :: 
 get_period_index(int period_idx,int mode,const std::string &wavetype) const
 {
     int idx;
@@ -200,8 +204,11 @@ disp1D(const float *vs,const float *vp,const float *rho,const float *dep,
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tRc.col(mode));
             if(nt > 0) {
-                surfdisp(rthk,rvp,rvs,rrho,rmax,&tRc(0,mode),vc+idx,
-                        nt,"Rc",mode,sphere,keep_flat);
+                surfdisp(
+                    rthk,rvp,rvs,rrho,rmax,
+                    &tRc(0,mode),vc+idx,
+                    nt,"Rc",mode,sphere,keep_flat
+                );
                 memcpy(vout+idx,vc+idx,nt*sizeof(double));
                 idx += nt;
             }
@@ -212,10 +219,16 @@ disp1D(const float *vs,const float *vp,const float *rho,const float *dep,
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tRg.col(mode));
             if(nt > 0) {
-                surfdisp(rthk,rvp,rvs,rrho,rmax,&tRg(0,mode),vc+idx,
-                        nt,"Rc",mode,sphere,keep_flat);
-                groupvel_r(rthk,rvp,rvs,rrho,rmax,&tRg(0,mode),
-                            vout+ idx,nt,mode,sphere);
+                surfdisp(
+                    rthk,rvp,rvs,rrho,rmax,
+                    &tRg(0,mode),vc+idx,
+                    nt,"Rc",mode,sphere,keep_flat
+                );
+                groupvel_r(
+                    rthk,rvp,rvs,rrho,rmax,
+                    &tRg(0,mode),
+                    vout+ idx,nt,mode,sphere
+                );
                 idx += nt;
             }
         }
@@ -225,8 +238,11 @@ disp1D(const float *vs,const float *vp,const float *rho,const float *dep,
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tLc.col(mode));
             if(nt > 0) {
-                surfdisp(rthk,rvp,rvs,rrho,rmax,&tLc(0,mode),vc+idx,
-                        nt,"Lc",mode,sphere,keep_flat);
+                surfdisp(
+                    rthk,rvp,rvs,rrho,rmax,
+                    &tLc(0,mode),vc+idx,
+                    nt,"Lc",mode,sphere,keep_flat
+                );
                 memcpy(vout+idx,vc+idx,nt*sizeof(double));
                 idx += nt;
             }
@@ -238,10 +254,15 @@ disp1D(const float *vs,const float *vp,const float *rho,const float *dep,
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tLg.col(mode));
             if(nt > 0) {
-                surfdisp(rthk,rvp,rvs,rrho,rmax,&tLg(0,mode),vc+idx,
-                        nt,"Lc",mode,sphere,keep_flat);
-                groupvel_l(rthk,rvs,rrho,rmax,&tLg(0,mode),
-                            vout + idx,nt,mode,sphere);
+                surfdisp(
+                    rthk,rvp,rvs,rrho,rmax,
+                    &tLg(0,mode),vc+idx,
+                    nt,"Lc",mode,sphere,keep_flat
+                );
+                groupvel_l(
+                    rthk,rvs,rrho,rmax,&tLg(0,mode),
+                    vout + idx,nt,mode,sphere
+                );
                 idx += nt;
             }
         }
@@ -302,7 +323,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
                 for(int i = 0; i < nt; i ++) {
                     int k = i + idx;
                     double cg;
-                    sregn96_(rthk,rvp,rvs,rrho,rmax,&tRc(i,mode),vc + k,&cg,
+                    sregn96_cpp(rthk,rvp,rvs,rrho,rmax,&tRc(i,mode),vc + k,&cg,
                             ur,uz,tr,tz,dcdar,dcdbr,dcdhr,dcdrr,iflsph);
                     _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                                 rthk,rvp,rvs,rrho,rmax,dcdar,kvp+k*nz);
@@ -320,19 +341,19 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
         int nmode = tRg.cols();
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tRg.col(mode));
-            double cp[nt],t1[nt],t2[nt],c1[nt],c2[nt];
+            std::vector<double> cp(nt),t1(nt),t2(nt),c1(nt),c2(nt);
             double dt = 0.01;
             for(int i=0;i<nt;i++){
                 t1[i] = tRg(i,mode) * (1.0 + 0.5 * dt);
                 t2[i] = tRg(i,mode) * (1.0 - 0.5 * dt);
             }
-            surfdisp(rthk,rvp,rvs,rrho,rmax,&tRg(0,mode),cp,nt,"Rc",mode,sphere);
-            surfdisp(rthk,rvp,rvs,rrho,rmax,t1,c1,nt,"Rc",mode,sphere);
-            surfdisp(rthk,rvp,rvs,rrho,rmax,t2,c2,nt,"Rc",mode,sphere);
+            surfdisp(rthk,rvp,rvs,rrho,rmax,&tRg(0,mode),cp.data(),nt,"Rc",mode,sphere);
+            surfdisp(rthk,rvp,rvs,rrho,rmax,t1.data(),c1.data(),nt,"Rc",mode,sphere);
+            surfdisp(rthk,rvp,rvs,rrho,rmax,t2.data(),c2.data(),nt,"Rc",mode,sphere);
             for(int i=0;i<nt;i++){
                 int k = i + idx;
-                sregnpu_(rthk,rvp,rvs,rrho,rmax,&tRg(i,mode),cp+i,vc+k,
-                        ur,uz,tr,tz,t1+i,c1+i,t2+i,c2+i,dcdar,
+                sregnpu_cpp(rthk,rvp,rvs,rrho,rmax,&tRg(i,mode),cp.data()+i,vc+k,
+                        ur,uz,tr,tz,&t1[i],&c1[i],&t2[i],&c2[i],dcdar,
                         dcdbr,dcdhr,dcdrr,dudar,dudbr,dudhr,dudrr,iflsph);
                 _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                             rthk,rvp,rvs,rrho,rmax,dudar,kvp+k*nz);
@@ -356,7 +377,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
                 for(int i = 0; i < nt; i ++) {
                     int k = i + idx;
                     double cg;
-                    slegn96_(rthk,rvs,rrho,rmax,&tLc(i,mode),vc+k,&cg,
+                    slegn96_cpp(rthk,rvs,rrho,rmax,&tLc(i,mode),vc+k,&cg,
                             uz,tz,dcdbr,dcdhr,dcdrr,iflsph);
                     _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                                 rthk,rvp,rvs,rrho,rmax,dcdbr,kvs+k*nz);
@@ -376,19 +397,28 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
         for(int mode = 0; mode < nmode; mode ++) {
             int nt = get_nt_row(tLg.col(mode));
             if(nt == 0) continue;
-            double cp[nt],t1[nt],t2[nt],c1[nt],c2[nt];
+            std::vector<double> cp(nt),t1(nt),t2(nt),c1(nt),c2(nt);
             double dt = 0.01;
             for(int i=0;i<nt;i++){
                 t1[i] = tLg(i,mode) * (1.0 + 0.5 * dt);
                 t2[i] = tLg(i,mode) * (1.0 - 0.5 * dt);
             }
-            surfdisp(rthk,rvp,rvs,rrho,rmax,&tLg(0,mode),cp,nt,"Lc",mode,sphere);
-            surfdisp(rthk,rvp,rvs,rrho,rmax,t1,c1,nt,"Lc",mode,sphere);
-            surfdisp(rthk,rvp,rvs,rrho,rmax,t2,c2,nt,"Lc",mode,sphere);
+            surfdisp(
+                rthk,rvp,rvs,rrho,rmax,&tLg(0,mode),
+                cp.data(),nt,"Lc",mode,sphere
+            );
+            surfdisp(
+                rthk,rvp,rvs,rrho,rmax,
+                t1.data(),c1.data(),nt,"Lc",mode,sphere
+            );
+            surfdisp(
+                rthk,rvp,rvs,rrho,rmax,
+                t2.data(),c2.data(),nt,"Lc",mode,sphere
+            );
             for(int i=0;i<nt;i++){
                 int k = i + idx;
-                slegnpu_(rthk,rvs,rrho,rmax,&tLg(i,mode),cp+i,vc+k,uz,tz,
-                        t1 + i,c1 + i, t2 + i,c2 + i,dcdbr,dcdhr,dcdrr,
+                slegnpu_cpp(rthk,rvs,rrho,rmax,&tLg(i,mode),&cp[i],vc+k,uz,tz,
+                        &t1[i],&c1[i], &t2[i],&c2[i],dcdbr,dcdhr,dcdrr,
                         dudbr,dudhr,dudrr,iflsph);
                 _ParamConvert(dep,vp,vs,rho,nz,sublayer,
                             rthk,rvp,rvs,rrho,rmax,dudbr,kvs+k*nz);
@@ -417,7 +447,7 @@ kernel1D(const float *vs,const float *vp,const float *rho,const float *dep,int n
  * @param vc phase dispersion map(nx*ny,nt)
  * @param vout used dispersion map(nx*ny,nt),
 */
-void SurfTime ::
+void RayTracingFMM::
 get_2d_map(const fmat3 &vs,dmat2 &vc,dmat2 &vout) const
 {
     // get dimension
@@ -434,16 +464,19 @@ get_2d_map(const fmat3 &vs,dmat2 &vc,dmat2 &vout) const
         int j = n/nx;
 
         // convert vs to vp, rho by empirical relations
-        float v[nz],rho[nz],vp[nz],dep[nz];
+        std::vector<float> v(nz),rho(nz),vp(nz),dep(nz);
         for(int k=0;k<nz;k++){
             v[k] = vs(i,j,k);
-            dep[k] = this->depth[k];
+            dep[k] = this->depth(i,j,k);
             empirical_relation(v[k],vp[k],rho[k]);
         }
 
         // compute frechet kernel
         dvec c(nt),cout(nt);
-        disp1D(v,vp,rho,dep,nz,tRc,tRg,tLc,tLg,c.data(),cout.data());
+        disp1D(
+            v.data(),vp.data(),rho.data(),dep.data(),
+            nz,tRc,tRg,tLc,tLg,c.data(),cout.data()
+        );
         vc.row(n) = c.transpose();
         vout.row(n) = cout.transpose();
     }
@@ -455,7 +488,7 @@ get_2d_map(const fmat3 &vs,dmat2 &vc,dmat2 &vout) const
  *  @param vmap dispersion map, shape(nx*ny,nt)
  *  @param kernel frechet kernel, shape(nx*ny,nz,nt) 
  */
-void SurfTime:: 
+void RayTracingFMM:: 
 get_1d_kernel(const fmat3 &vs,dmat2 &vc,dmat2 &vout,dmat3 &kernel ) const
 {
     // get dimension
@@ -472,10 +505,10 @@ get_1d_kernel(const fmat3 &vs,dmat2 &vc,dmat2 &vout,dmat3 &kernel ) const
         int j = n/nx;
 
         // convert vs to vp, rho by empirical relations
-        float v[nz],rho[nz],vp[nz],dep[nz];
+        std::vector<float> v(nz),rho(nz),vp(nz),dep(nz);
         for(int k=0;k<nz;k++){
             v[k] = vs(i,j,k);
-            dep[k] = this -> depth[k];
+            dep[k] = this -> depth(i,j,k);
             empirical_relation(v[k],vp[k],rho[k]);
         }
 
@@ -483,8 +516,11 @@ get_1d_kernel(const fmat3 &vs,dmat2 &vc,dmat2 &vout,dmat3 &kernel ) const
         dmat2 kvs(nz,nt),kvp(nz,nt),krho(nz,nt);
         dvec cp(nt),cg(nt);
         kvs.setZero(); kvp.setZero();krho.setZero();
-        kernel1D(v,vp,rho,dep,nz,tRc,tRg,tLc,tLg,cp.data(),cg.data(),kvs.data(),
-                kvp.data(),krho.data());
+        kernel1D(
+            v.data(),vp.data(),rho.data(),dep.data(),
+            nz,tRc,tRg,tLc,tLg,cp.data(),cg.data(),kvs.data(),
+            kvp.data(),krho.data()
+        );
         vc.row(n) = cp.transpose();
         vout.row(n) = cg.transpose();
 
@@ -506,11 +542,11 @@ get_1d_kernel(const fmat3 &vs,dmat2 &vc,dmat2 &vout,dmat3 &kernel ) const
  * @param vs vs model, shape(nx,ny,nz)
  * @param data shape(nt)
 */
-void SurfTime:: 
+void RayTracingFMM:: 
 travel_time(const fmat3 &vs,fvec &data) const
 {
     // get vs-dimension
-    int nx = vs.dimension(0),ny = vs.dimension(1);
+    int ny = vs.dimension(1);
     dmat2 vc,vout; // shape(nx*ny,kmax);
     data.resize(obst.size());
 
@@ -526,21 +562,24 @@ travel_time(const fmat3 &vs,fvec &data) const
         int idx = get_period_index(p.period_idx,p.mode,p.wavetype);
         float ttime[nr];
 
-        // run fmst
-        fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-        fmst_run(&vc(0,idx),p.srcx,p.srcz,p.rcx.data(),p.rcz.data(),nr,ttime);
-        fmst_reset(&vout(0,idx));
+        // run fmst on the geocentric grid
+        float scx; std::vector<float> rcx;
+        std::vector<double> vcc,voc;
+        pair_to_geocentric(p,scx,rcx);
+        map_to_geocentric(&vc(0,idx),ny,vcc);
+        map_to_geocentric(&vout(0,idx),ny,voc);
+        fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+        fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime);
+        fm.reset(voc.data());
 
         for(int i=0;i<nr;i++){
             if(p.wavetype == "Rg" || p.wavetype == "Lg") {
-                float fdm[nx*ny];
-                ttime[i] = fmst_raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm);
+                std::vector<float> fdmc((size_t)nlatc*ny);
+                ttime[i] = fm.raypath(scx,p.srcz,rcx[i],p.rcz[i],fdmc.data());
             }
             data[p.counter + i] = ttime[i];
         }
 
-        // destroy mem
-        fmst_finalize();
     }
 }
 
@@ -551,7 +590,7 @@ travel_time(const fmat3 &vs,fvec &data) const
  * @param outfile string, output matrix file
  * @return nonzeros  nonzeros in frechet matrix
 */
-int SurfTime::
+int RayTracingFMM::
 frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
 {
     // get dimension
@@ -611,17 +650,24 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
             const StationPair &p = Pairs[ievt];
             int nr = p.nr;
             int idx = get_period_index(p.period_idx,p.mode,p.wavetype);
-            float ttime[nr];
+            std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-            fmst_run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime);
-            fmst_reset(&vout(0,idx));
+            float scx; std::vector<float> rcx;
+            std::vector<double> vcc,voc;
+            pair_to_geocentric(p,scx,rcx);
+            map_to_geocentric(&vc(0,idx),ny,vcc);
+            map_to_geocentric(&vout(0,idx),ny,voc);
+            fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+            fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime.data());
+            fm.reset(voc.data());
+            std::vector<float> fdmc((size_t)nlatc*ny);
 
             // loop around all receivers
             for(int i=0;i<nr;i++){
                 fmat2 fdm(nx,ny);
-                float t = fmst_raypath(p.srcx,p.srcz,p.rcx[i],p.rcz[i],fdm.data());
+                float t = fm.raypath(scx,p.srcz,rcx[i],p.rcz[i],fdmc.data());
+                kernel_to_geographic(fdmc.data(),ny,fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[i] = t;
                 }
@@ -644,8 +690,8 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
                 nonzeros[myrank] += nar;
 
                 // save kernel
-                int myindx[nar]; 
-                float value[nar];
+                std::vector<int> myindx(nar);
+                std::vector<float> value(nar);
                 int counter = 0;
                 for(int j=0;j<n;j++){
                     float tmp = frechet[j];
@@ -655,13 +701,11 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
                         counter += 1;
                     }
                 }
-                fp.write((char*)myindx,sizeof(int) * nar);
-                fp.write((char*)value,sizeof(float) * nar);
+                fp.write((char*)myindx.data(),sizeof(int) * nar);
+                fp.write((char*)value.data(),sizeof(float) * nar);
                 data[p.counter + i] = ttime[i];
             }
 
-            // destroy memory
-            fmst_finalize();
         }
 
         // close file
@@ -675,14 +719,124 @@ frechet_matrix(const fmat3 &vs,fvec &data,const std::string &outfile) const
     return nonzeros.sum();
 }
 
-void SurfTime :: 
-set_model(const fvec &dep,float goxd,float gozd,float dvxd,float dvzd)
+/**
+ * @brief Set 1D model parameters
+ * 
+ * @param dep 
+ * @param goxd 
+ * @param gozd 
+ * @param dvxd 
+ * @param dvzd 
+ */
+void RayTracingFMM :: 
+set_model(const fmat3 &dep,float goxd,float gozd,float dvxd,float dvzd)
 {
     this -> depth = dep;
     lat0 = goxd;
     lon0 = gozd;
     dlat = dvxd;
     dlon = dvzd;
+
+    // ---- build the uniform geocentric grid used by FMST ----
+    const double deg2rad = M_PI / 180., rad2deg = 180. / M_PI;
+    int nlat = dep.dimension(0);
+    std::vector<double> phic(nlat); // geocentric lat of geographic nodes, deg
+    for(int i = 0; i < nlat; i ++) {
+        double latg = (double)lat0 - i * (double)dlat;
+        phic[i] = geographic_to_geocentric_lat(latg * deg2rad) * rad2deg;
+    }
+    double gap = 1.0e30;
+    for(int i = 0; i < nlat - 1; i ++) gap = std::min(gap,phic[i] - phic[i+1]);
+    double span = phic[0] - phic[nlat-1];
+
+    // smallest uniform grid with spacing gap covering [phic[n-1],phic[0]],
+    // centred on the converted domain
+    nlatc = (int)std::ceil(span / gap - 1.0e-6) + 1;
+    for(;;) {
+        dlatc = (float)gap;
+        lat0c = (float)(phic[0] + ((nlatc - 1) * (double)dlatc - span) * 0.5);
+        double south = (double)lat0c - (nlatc - 1) * (double)dlatc;
+        if((double)lat0c >= phic[0] && south <= phic[nlat-1]) break;
+        nlatc += 1;
+    }
+
+    // interpolation weights (linear in latitude), clamped at the ends
+    ic0.resize(nlatc); wc.resize(nlatc);
+    int i = 0;
+    for(int k = 0; k < nlatc; k ++) {
+        double phi = (double)lat0c - k * (double)dlatc;
+        if(phi >= phic[0]) {
+            ic0[k] = 0; wc[k] = 0.0f;
+        }
+        else if(phi <= phic[nlat-1]) {
+            ic0[k] = nlat - 2; wc[k] = 1.0f;
+        }
+        else {
+            while(phic[i+1] >= phi) i ++;
+            ic0[k] = i;
+            wc[k] = (float)((phic[i] - phi) / (phic[i] - phic[i+1]));
+        }
+    }
+}
+
+/**
+ * @brief interpolate a 2-D map from the geographic model grid to the
+ *        geocentric FMST grid (along latitude only)
+ * @param vg map on the geographic grid, shape(nlat,ny), column major
+ * @param ny # of longitude nodes
+ * @param vc output map on the geocentric grid, shape(nlatc,ny)
+ */
+void RayTracingFMM ::
+map_to_geocentric(const double *vg,int ny,std::vector<double> &vc) const
+{
+    int nlat = depth.dimension(0);
+    vc.resize((size_t)nlatc * ny);
+    for(int j = 0; j < ny; j ++) {
+        const double *col = vg + (size_t)j * nlat;
+        double *out = vc.data() + (size_t)j * nlatc;
+        for(int k = 0; k < nlatc; k ++) {
+            double w = wc[k];
+            out[k] = (1.0 - w) * col[ic0[k]] + w * col[ic0[k]+1];
+        }
+    }
+}
+
+/**
+ * @brief map a Frechet kernel from the geocentric FMST grid back to the
+ *        geographic model grid with the transpose of map_to_geocentric,
+ *        so that it is the exact derivative w.r.t. the geographic nodes
+ * @param fdmc kernel on the geocentric grid, shape(nlatc,ny)
+ * @param ny # of longitude nodes
+ * @param fdmg output kernel on the geographic grid, shape(nlat,ny)
+ */
+void RayTracingFMM ::
+kernel_to_geographic(const float *fdmc,int ny,float *fdmg) const
+{
+    int nlat = depth.dimension(0);
+    for(int j = 0; j < ny; j ++) {
+        const float *col = fdmc + (size_t)j * nlatc;
+        float *out = fdmg + (size_t)j * nlat;
+        for(int i = 0; i < nlat; i ++) out[i] = 0.0f;
+        for(int k = 0; k < nlatc; k ++) {
+            float w = wc[k];
+            out[ic0[k]]   += (1.0f - w) * col[k];
+            out[ic0[k]+1] += w * col[k];
+        }
+    }
+}
+
+/**
+ * @brief geocentric colatitudes (rad) of the source and receivers of a pair
+ *        (the stored StationPair coordinates are geographic)
+ */
+void RayTracingFMM ::
+pair_to_geocentric(const StationPair &p,float &scx,std::vector<float> &rcx) const
+{
+    scx = geographic_to_geocentric_colat(p.srcx);
+    rcx.resize(p.nr);
+    for(int i = 0; i < p.nr; i ++) {
+        rcx[i] = geographic_to_geocentric_colat(p.rcx[i]);
+    }
 }
 
 /**
@@ -692,7 +846,7 @@ set_model(const fvec &dep,float goxd,float gozd,float dvxd,float dvzd)
  * @param data synthetic data
  * @param grad gradient, shape((nx-2)*(ny-2)*(nz-1))
  */
-void SurfTime:: 
+void RayTracingFMM:: 
 compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
 {
     // get dimension
@@ -734,17 +888,24 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
             const StationPair &p = Pairs[ievt];
             int nr = p.nr;
             int idx = get_period_index(p.period_idx,p.mode,p.wavetype);
-            float ttime[nr];
+            std::vector<float> ttime(nr);
 
             // compute 3-D pseudo sensitivity kernel
-            fmst_init(nx,ny,lat0,lon0,dlat,dlon);
-            fmst_run(&vc(0,idx),p.srcx,p.srcz,&p.rcx[0],&p.rcz[0],nr,ttime);
-            fmst_reset(&vout(0,idx));
+            float scx; std::vector<float> rcx;
+            std::vector<double> vcc,voc;
+            pair_to_geocentric(p,scx,rcx);
+            map_to_geocentric(&vc(0,idx),ny,vcc);
+            map_to_geocentric(&vout(0,idx),ny,voc);
+            fmst::FMST fm(nlatc,ny,lat0c,lon0,dlatc,dlon);
+            fm.run(vcc.data(),scx,p.srcz,rcx.data(),p.rcz.data(),nr,ttime.data());
+            fm.reset(voc.data());
+            std::vector<float> fdmc((size_t)nlatc*ny);
             
             // loop all receivers to add grads
             for(int ir = 0; ir < nr; ir ++) {
                 fmat2 fdm(nx,ny);
-                float t = fmst_raypath(p.srcx,p.srcz,p.rcx[ir],p.rcz[ir],fdm.data());
+                float t = fm.raypath(scx,p.srcz,rcx[ir],p.rcz[ir],fdmc.data());
+                kernel_to_geographic(fdmc.data(),ny,fdm.data());
                 if(p.wavetype == "Rg" || p.wavetype == "Lg") {
                     ttime[ir] = t;
                 }
@@ -763,8 +924,6 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
                 grad_all.col(myrank) += frechet * (ttime[ir] - obst(p.counter + ir));
             }
 
-            // destroy mem
-            fmst_finalize();
         }
     }
 
@@ -780,8 +939,12 @@ compute_grad(const fmat3 &vs,fvec &data,fvec &grad) const
     }}}
 }
 
-
-void SurfTime:: 
+/**
+ * write synthetic data to file
+ * @param dsyn synthetic data vector
+ * @param outfile output file name
+*/
+void RayTracingFMM:: 
 write_syn(const fvec &dsyn, const std::string &outfile) const{
 
     // open file

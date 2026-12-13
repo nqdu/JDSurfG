@@ -1826,12 +1826,13 @@ subroutine sregnpu(thk,vp,vs,rhom,nlayer,&
   dc2da2(:) = dcda(:);dc2db2(:) = dcdb(:);
   dc2dr2(:) = dcdr(:); dc2dh2(:) = dcdh(:)
 
-  ! compute duf/dm
+  ! compute duf/dm (phase kernels at t, i.e. dc2d*, not the module arrays
+  ! dcd* which hold the kernels of the last evaluated period t2)
   uc1 = cg / cp
-  du2da = uc1 * (2.0 - uc1) * dcda - uc1**2 * t * (dc2da2 - dc2da1) / (t2-t1) 
-  du2db = uc1 * (2.0 - uc1) * dcdb - uc1**2 * t * (dc2db2 - dc2db1) / (t2-t1) 
-  du2dr = uc1 * (2.0 - uc1) * dcdr - uc1**2 * t * (dc2dr2 - dc2dr1) / (t2-t1)
-  du2dh = uc1 * (2.0 - uc1) * dcdh - uc1**2 * t * (dc2dh2 - dc2dh1) / (t2-t1)  
+  du2da = uc1 * (2.0 - uc1) * dc2da - uc1**2 * t * (dc2da2 - dc2da1) / (t2-t1) 
+  du2db = uc1 * (2.0 - uc1) * dc2db - uc1**2 * t * (dc2db2 - dc2db1) / (t2-t1) 
+  du2dr = uc1 * (2.0 - uc1) * dc2dr - uc1**2 * t * (dc2dr2 - dc2dr1) / (t2-t1)
+  du2dh = uc1 * (2.0 - uc1) * dc2dh - uc1**2 * t * (dc2dh2 - dc2dh1) / (t2-t1)  
 
   ! earth flattening transform for kernel
   if(nsph >0)then
