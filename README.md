@@ -27,7 +27,7 @@ For details of the method, see [Du et al. (2021)](https://academic.oup.com/gji/a
 - **OpenMP parallel.** The surface-wave solvers are thread safe (no global state), and their
   results do not depend on the number of threads.
 - **Pure C++14.** The surface-wave codes from Computer Programs in Seismology / DSurfTomo
-  (`surfdisp96`, `slegn96`, `sregn96`, FMST, LSMR) have been ported to C++. The original
+  (`surfdisp96`, `slegn96`, `sregn96`, FMST) have been ported to C++. The original
   Fortran is kept in [`legacy/`](legacy) for reference.
 
 ## Requirements
@@ -73,9 +73,8 @@ The unit tests in [`test/unit`](test/unit) check the following:
 - dispersion curves against analytic solutions;
 - group velocities and depth kernels against finite differences;
 - ray-tracing travel times against great-circle times;
-- LSMR against a dense least-squares solve;
 - smoothing and topography interpolation;
-- that results agree for different numbers of threads.
+- that the surface-wave results are the same for any number of threads.
 
 They run on every push via [GitHub Actions](.github/workflows/build.yml).
 
@@ -136,4 +135,4 @@ If you use JDSurfG, please cite:
 ## License
 
 MIT, see [licence.md](licence.md). The legacy Fortran codes in `legacy/` keep the
-terms of their original authors (Computer Programs in Seismology, FMST, LSMR).
+terms of their original authors (Computer Programs in Seismology, FMST).
