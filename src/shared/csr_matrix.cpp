@@ -1,13 +1,7 @@
 #include "shared/csr_matrix.hpp" 
 #include "shared/lsmr.hpp"
+#include "shared/parallel.hpp"
 #include <fstream>
-
-extern "C"{
-void myaprod_csr(int mode,float * __restrict x, float * __restrict y,
-                const int *indices,const int *indptr,int row,int col, 
-                const float *data,int nprocs);
-
-}
 
 void csr_matrix:: 
 initialize(int rows,int cols,int nar)

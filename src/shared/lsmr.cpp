@@ -5,11 +5,11 @@
  *
  * All floating point variables are float, exactly as in the Fortran
  * (dp = c_float there). Reductions (dnrm2, dot products) are evaluated
- * sequentially in the same order as the Fortran, and the sparse products
- * use the same summation order as the serial C kernel used by the Fortran,
- * so that the result is reproducible and independent of the thread count.
+ * sequentially in the same order as the Fortran. The sparse products call
+ * myaprod_csr (shared/parallel.cpp), the same kernel used by the Fortran.
  */
 #include "shared/lsmr.hpp"
+#include "shared/parallel.hpp"
 
 #include <Eigen/Core>
 #include <algorithm>
@@ -17,10 +17,6 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 namespace {
 
@@ -107,170 +103,29 @@ float d2norm(float a, float b)
 /*                      CSR operator  A  and  A^T                      */
 /* ------------------------------------------------------------------ */
 
-// Sparse kernels. They are kept out of line so that the serial and the
-// threaded code paths execute the very same machine code (identical rounding
-// for any thread count).
-//
-//  * rows_Ax : y(i) += sum_j a(j)*x(ind(j)), j in row i, natural order.
-//    Written like the reference C kernel (parallel.cpp, serial branch), so
-//    the compiler treats it the same way (with g++ -O3 -march=native it is an
-//    in-order vectorized reduction, bitwise identical to the reference).
-//  * cols_ATy: x(c) += sum_j a(j)*y(row(j)) over the transposed matrix, rows
-//    in increasing order == the order of the serial scatter loop of the
-//    reference. The scatter loop is never vectorized (a*y+x contracted to an
-//    fma by default), so vectorization is disabled here to get exactly the
-//    same rounding as the scatter loop.
-#if defined(__GNUC__) && !defined(__clang__)
-#define LSMR_KERNEL __attribute__((noinline))
-#define LSMR_KERNEL_NOVEC __attribute__((noinline, optimize("no-tree-vectorize")))
-#elif defined(__clang__)
-#define LSMR_KERNEL __attribute__((noinline))
-#define LSMR_KERNEL_NOVEC __attribute__((noinline))
-#else
-#define LSMR_KERNEL
-#define LSMR_KERNEL_NOVEC
-#endif
-
-LSMR_KERNEL void
-rows_Ax(int r0, int r1, const int *__restrict indptr,
-        const int *__restrict indices, const float *__restrict val,
-        const float *__restrict x, float *__restrict y)
-{
-    for (int i = r0; i < r1; i++) {
-        float s = y[i];
-        for (int j = indptr[i]; j < indptr[i + 1]; j++) {
-            s += val[j] * x[indices[j]];
-        }
-        y[i] = s;
-    }
-}
-
-LSMR_KERNEL_NOVEC void
-cols_ATy(int c0, int c1, const int *__restrict tptr,
-         const int *__restrict tind, const float *__restrict tval,
-         const float *__restrict y, float *__restrict x)
-{
-    for (int c = c0; c < c1; c++) {
-        float s = x[c];
-        for (int j = tptr[c]; j < tptr[c + 1]; j++) {
-            s += tval[j] * y[tind[j]];
-        }
-        x[c] = s;
-    }
-}
-
-// serial scatter x(ind(j)) += a(j) * y(i), rows in increasing order
-LSMR_KERNEL void
-rows_scatter_ATy(int m, const int *__restrict indptr,
-                 const int *__restrict indices, const float *__restrict val,
-                 const float *__restrict y, float *__restrict x)
-{
-    for (int i = 0; i < m; i++) {
-        const float yi = y[i];
-        for (int j = indptr[i]; j < indptr[i + 1]; j++) {
-            x[indices[j]] += val[j] * yi;
-        }
-    }
-}
-
+// Sparse products through myaprod_csr (shared/parallel.cpp), as
+// aprod_parallel in the Fortran module.
 class CsrOperator {
 public:
     CsrOperator(int m, int n, const float *val, const int *indices,
                 const int *indptr, int nthreads)
         : m_(m), n_(n), val_(val), indices_(indices), indptr_(indptr),
-          nt_(std::max(nthreads, 1))
-    {
-#ifndef _OPENMP
-        nt_ = 1;
-#endif
-        if (m_ <= 0 || n_ <= 0) nt_ = 1;
-        const long nnz = (m_ > 0) ? (long)indptr_[m_] - indptr_[0] : 0;
-        if (nnz < 4096) nt_ = 1;   // not worth threading
-        if (nt_ == 1) return;
-
-        // row blocks balanced by number of nonzeros (for A*x)
-        rowPart_.resize(nt_ + 1);
-        for (int t = 0; t <= nt_; t++) {
-            long target = indptr_[0] + nnz * t / nt_;
-            rowPart_[t] = (int)(std::lower_bound(indptr_, indptr_ + m_ + 1,
-                                                 target) - indptr_);
-        }
-        rowPart_[0] = 0; rowPart_[nt_] = m_;
-
-        // transpose (CSC of A == CSR of A^T); within each column the
-        // entries keep the original row order -> A^T*y has exactly the
-        // same summation order as the serial scatter loop.
-        tptr_.setZero(n_ + 1);
-        tind_.resize(nnz);
-        tval_.resize(nnz);
-        int *cnt = tptr_.data();
-        for (long j = indptr_[0]; j < indptr_[m_]; j++) cnt[indices_[j] + 1]++;
-        for (int c = 0; c < n_; c++) cnt[c + 1] += cnt[c];
-        Eigen::VectorXi pos = tptr_.head(n_);
-        for (int i = 0; i < m_; i++) {
-            for (int j = indptr_[i]; j < indptr_[i + 1]; j++) {
-                int p = pos[indices_[j]]++;
-                tind_[p] = i;
-                tval_[p] = val_[j];
-            }
-        }
-
-        // column blocks balanced by number of nonzeros (for A^T*y)
-        colPart_.resize(nt_ + 1);
-        for (int t = 0; t <= nt_; t++) {
-            int target = (int)(nnz * t / nt_);
-            colPart_[t] = (int)(std::lower_bound(tptr_.data(),
-                                tptr_.data() + n_ + 1, target) - tptr_.data());
-        }
-        colPart_[0] = 0; colPart_[nt_] = n_;
-    }
+          nt_(std::max(nthreads, 1)) {}
 
     // y = sa * y + A * x   (Fortran: dscal(m,sa,y); y = y + A*x)
-    void aprod1(float sa, const float *__restrict x, float *__restrict y) const
+    void aprod1(float sa, const float *x, float *y) const
     {
-        if (nt_ == 1) {
-            dscal(m_, sa, y);
-            rows_Ax(0, m_, indptr_, indices_, val_, x, y);
-            return;
-        }
-        #pragma omp parallel num_threads(nt_)
-        {
-#ifdef _OPENMP
-            const int tid = omp_get_thread_num(), nthr = omp_get_num_threads();
-#else
-            const int tid = 0, nthr = 1;
-#endif
-            // blocks are fixed; works also if the team is smaller than nt_
-            for (int t = tid; t < nt_; t += nthr) {
-                int r0 = rowPart_[t], r1 = rowPart_[t + 1];
-                dscal(r1 - r0, sa, y + r0);
-                rows_Ax(r0, r1, indptr_, indices_, val_, x, y);
-            }
-        }
+        dscal(m_, sa, y);
+        myaprod_csr(1, const_cast<float *>(x), y, indices_, indptr_, m_, n_,
+                    val_, nt_);
     }
 
     // x = sa * x + A^T * y  (Fortran: dscal(n,sa,x); x = x + A'*y)
-    void aprod2(float sa, float *__restrict x, const float *__restrict y) const
+    void aprod2(float sa, float *x, const float *y) const
     {
-        if (nt_ == 1) {
-            dscal(n_, sa, x);
-            rows_scatter_ATy(m_, indptr_, indices_, val_, y, x);
-            return;
-        }
-        #pragma omp parallel num_threads(nt_)
-        {
-#ifdef _OPENMP
-            const int tid = omp_get_thread_num(), nthr = omp_get_num_threads();
-#else
-            const int tid = 0, nthr = 1;
-#endif
-            for (int t = tid; t < nt_; t += nthr) {
-                int c0 = colPart_[t], c1 = colPart_[t + 1];
-                dscal(c1 - c0, sa, x + c0);
-                cols_ATy(c0, c1, tptr_.data(), tind_.data(), tval_.data(),
-                         y, x);
-            }
-        }
+        dscal(n_, sa, x);
+        myaprod_csr(2, x, const_cast<float *>(y), indices_, indptr_, m_, n_,
+                    val_, nt_);
     }
 
 private:
@@ -278,9 +133,6 @@ private:
     const float *val_;
     const int *indices_, *indptr_;
     int nt_;
-    Eigen::VectorXi rowPart_, colPart_;
-    Eigen::VectorXi tptr_, tind_;
-    Eigen::VectorXf tval_;
 };
 
 const char *const kMsg[8] = {

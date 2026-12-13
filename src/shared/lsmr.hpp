@@ -26,12 +26,12 @@
  * @param normA,condA,normr,normAr,normx  estimates of ||Abar||_F, cond(Abar),
  *                    ||rbar||, ||Abar' rbar||, ||x||
  * @param verbose     if > 0, print the LSMR log on stdout
- * @param num_threads # of OpenMP threads for the sparse mat-vec products.
- *                    The result does not depend on num_threads (bitwise).
- *                    When num_threads > 1 a transposed copy of A is built
- *                    (extra memory: nnz*(4+4) + (n+1)*4 bytes).
- *
- * Thread safe (no global/static state; does not change omp_set_num_threads).
+ * @param num_threads # of OpenMP threads for the sparse mat-vec products,
+ *                    computed by myaprod_csr (shared/parallel.cpp). With
+ *                    num_threads > 1, A^T*y uses atomic updates, so results
+ *                    may differ in the last bits between runs, and
+ *                    myaprod_csr changes omp_set_num_threads while it runs:
+ *                    do not call it concurrently from several threads.
  */
 extern "C" {
 void LSMR_csr_cpp(int m, int n, const float *val, const int *indices,

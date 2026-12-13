@@ -2,7 +2,7 @@
 //  1. random sparse overdetermined system: LSMR solution vs dense
 //     double-precision least squares (normal equations via Eigen QR)
 //  2. damped problem: compare with the dense solution of (A^T A + d^2 I) x = A^T b
-//  3. result independent of the number of threads (bitwise)
+//  3. same result (to rounding) with several threads
 #include <Eigen/Dense>
 #include <cstring>
 #include <random>
@@ -95,12 +95,15 @@ int main() {
         printf("damp %4.1f: ||x - xref|| / ||xref|| = %.2e (istop %d)\n", damp, rel, istop);
         CHECK(rel < 1e-4, "damp %g: relative error %g", damp, rel);
 
-        // thread independence (bitwise)
+        // multi-threaded products (A^T y uses atomics in myaprod_csr, so
+        // only agreement to rounding is expected)
         for (int nt : {2, 3}) {
             int istop2;
             std::vector<float> x2 = solve(A, b, damp, nt, &istop2);
-            CHECK(std::memcmp(x.data(), x2.data(), sizeof(float) * n) == 0,
-                  "damp %g: %d threads differs from 1 thread", damp, nt);
+            double d = 0;
+            for (int j = 0; j < n; j++) d += (x2[j] - x[j]) * (x2[j] - x[j]);
+            d = std::sqrt(d / nrm);
+            CHECK(d < 1e-5, "damp %g: %d threads differs from 1 thread by %g", damp, nt, d);
         }
     }
 
